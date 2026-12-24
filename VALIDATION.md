@@ -1,3 +1,10 @@
+# 26.4.3.3 verification record — 2026-12-24
+
+- Package `.orca/release/gitlab-issues-labels-26.4.3.3.zip`, manifest `26.4.3+3`, SHA-256 `97371d47137292cfbeb54e58edc3d75081010013482ac9e79a0b7cb3648a9bd2`. Orca validated, inspected and checked the extracted nine-file package with unchanged permissions.
+- TypeScript passed. All 16 worker tests passed with no skips. Chromium passed all six theme and width cases, the missing CLI message and both management scenarios.
+- Windows used the installed glab for a real read-only project listing. WSL Ubuntu ran the packaged client with an executable test double, verifying executable checks, symlinks, paths with spaces, the working directory, environment filtering and JSON handling.
+- Tests simulated macOS discovery for Apple Silicon and Intel Homebrew prefixes and MacPorts. macOS Orca, Keychain access and native Mac glab execution still need a Mac. No live GitLab writes were performed.
+
 # 26.4.3.2 verification record — 2026-12-24
 
 - Package `.orca/release/gitlab-issues-labels-26.4.3.2.zip`, manifest `26.4.3+2`, SHA-256 `4ff56844bb1b487adcf8f08b7dcd5552474da7f19e9f5f02bb22da80cbb5b74c`. The nine extracted files passed Orca validate, inspect and check.

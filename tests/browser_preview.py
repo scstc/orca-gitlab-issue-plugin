@@ -25,6 +25,7 @@ window.orca = {plugin:{request:async(name,input)=>{
   window.calls.push({name,input});
   if(name==='workspace.hint') return {name:'example'};
   if(name==='projects.list') {
+    if(window.missingGlab) throw Error('GitLab CLI not found on macOS. Install it with brew install glab or check the executable path, then restart Orca. sensitive detail');
     if(input.search==='another') return input.page===1?{items:[{id:8,name:'demo/another'}],nextPage:2}:{items:[{id:9,name:'demo/another-next'}],nextPage:null};
     return {items:[{id:7,name:'demo/example'}],nextPage:null};
   }
@@ -103,7 +104,7 @@ def exercise_planning(page, theme, width):
     assert page.evaluate('writes.length') == 0
     assert page.evaluate('calls.length') == before + 2
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
-    page.screenshot(path=str(OUT / f'26.4.3.2-fixture-schedule-{theme}-{width}.png'),full_page=True)
+    page.screenshot(path=str(OUT / f'26.4.3.3-fixture-schedule-{theme}-{width}.png'),full_page=True)
     view.select_option('milestone')
     expect(groups.first).to_contain_text('Release 2.4')
     expect(groups.last).to_contain_text('No milestone')
@@ -115,7 +116,7 @@ def exercise_planning(page, theme, width):
     expect(groups.first).to_have_attribute('aria-expanded', 'false')
     expect(groups).to_have_count(2)
     expect(groups.first.locator('.group-count')).to_have_text('2')
-    page.screenshot(path=str(OUT / f'26.4.3.2-fixture-milestones-{theme}-{width}.png'),full_page=True)
+    page.screenshot(path=str(OUT / f'26.4.3.3-fixture-milestones-{theme}-{width}.png'),full_page=True)
     page.get_by_role('button', name='Open', exact=True).click()
     view.select_option('list')
     sort.select_option('oldest')
@@ -149,7 +150,7 @@ def exercise_actions(page, theme, width):
         expect(editor).to_be_visible()
     def capture(name):
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), f'{name} overflow'
-        page.screenshot(path=str(OUT / f'26.4.3.2-fixture-{name}-{theme}-{width}.png'), full_page=True)
+        page.screenshot(path=str(OUT / f'26.4.3.3-fixture-{name}-{theme}-{width}.png'), full_page=True)
     def saved(message):
         expect(editor).to_have_count(0)
         expect(page.locator('#action-note')).to_contain_text(message)
@@ -270,7 +271,7 @@ with sync_playwright() as p:
         first_y = page.locator('.issue').first.bounding_box()['y']
         assert first_y < 230, f'controls too tall: {first_y}'
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'horizontal overflow'
-        page.screenshot(path=str(OUT / f'26.4.3.2-fixture-{theme}-{width}.png'), full_page=True)
+        page.screenshot(path=str(OUT / f'26.4.3.3-fixture-{theme}-{width}.png'), full_page=True)
         exercise_planning(page, theme, width)
         page.locator('#search').focus()
         assert page.locator('#issue-search-form').evaluate("el=>getComputedStyle(el).outlineStyle==='solid'")
@@ -283,7 +284,7 @@ with sync_playwright() as p:
             expect(title).to_contain_text('extended cross-team')
             assert title.evaluate("el=>el.scrollHeight>el.clientHeight && getComputedStyle(el).webkitLineClamp==='3'")
             assert 'validation requirements' in title.get_attribute('title')
-            page.screenshot(path=str(OUT / f'26.4.3.2-fixture-long-title-{theme}-250.png'), full_page=True)
+            page.screenshot(path=str(OUT / f'26.4.3.3-fixture-long-title-{theme}-250.png'), full_page=True)
             page.evaluate('window.longTitle=false')
             page.locator('#refresh').click()
             expect(title).not_to_contain_text('extended cross-team')
@@ -306,7 +307,7 @@ with sync_playwright() as p:
         expect(page.locator('.issue')).to_have_count(3)
         expect(page.get_by_text('No labels')).to_be_visible()
         if width==320:
-            page.screenshot(path=str(OUT / f'26.4.3.2-fixture-all-{theme}-320.png'), full_page=True)
+            page.screenshot(path=str(OUT / f'26.4.3.3-fixture-all-{theme}-320.png'), full_page=True)
         page.get_by_role('button',name='Closed',exact=True).click()
         expect(page.locator('.issue')).to_have_count(1)
         page.get_by_role('button',name='All',exact=True).click()
@@ -331,7 +332,7 @@ with sync_playwright() as p:
         page.locator('#label').select_option('bug')
         expect(page.locator('#filter-count')).to_have_text('2')
         if width == 320:
-            page.screenshot(path=str(OUT / f'26.4.3.2-fixture-filters-{theme}-320.png'), full_page=True)
+            page.screenshot(path=str(OUT / f'26.4.3.3-fixture-filters-{theme}-320.png'), full_page=True)
         page.locator('#filter-toggle').click()
         expect(page.locator('#active-filters')).to_contain_text('Assigned to me')
         expect(page.locator('#active-filters')).to_contain_text('bug')
@@ -365,7 +366,12 @@ with sync_playwright() as p:
         expect(page.locator('#label-warning')).to_be_hidden()
         expect(page.locator('.issue')).to_have_count(0)
         if width == 320:
-            page.screenshot(path=str(OUT / f'26.4.3.2-fixture-error-{theme}-320.png'), full_page=True)
+            page.screenshot(path=str(OUT / f'26.4.3.3-fixture-error-{theme}-320.png'), full_page=True)
+        page.evaluate('window.missingGlab = true')
+        page.locator('#refresh').click()
+        expect(page.locator('#project-note')).to_contain_text('brew install glab')
+        expect(page.locator('#project-note')).not_to_contain_text('sensitive detail')
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
         assert not errors, errors
         print(f'PASS: {theme} {width}px, first row y={first_y:.0f}, planning, grouping, sorting, quick actions, labels, project search, filters, pagination, IID search, open URL, errors, no overflow')
         page.close()

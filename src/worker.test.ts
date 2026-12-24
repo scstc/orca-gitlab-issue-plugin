@@ -1,5 +1,5 @@
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
-import { findGlab, glabInvocation, makeClient, issueQuery, projectQuery } from './gitlab.mjs'
+import { findGlab, glabEnvironment, glabInvocation, makeClient, issueQuery, projectQuery } from './gitlab.mjs'
 import { activateWithClient } from './worker.mjs'
 import { issueMatches, labelColors, safeIssueUrl, localDay, schedule } from './model.mjs'
 
@@ -103,8 +103,44 @@ test('failed GitLab read rejects instead of returning fabricated issues', async 
 
 test('portable Windows resolver prioritizes conventional install locations and refuses relative or UNC paths', () => {
   const attempted: string[] = []
-  const found = findGlab({ ProgramFiles: 'D:\\Apps', PATH: 'relative;\\\\server\\share;C:\\Tools' }, (path: string) => { attempted.push(path); return path === 'C:\\Tools\\glab.exe' ? path : null })
+  const found = findGlab({ ProgramFiles: 'D:\\Apps', PATH: 'relative;\\\\server\\share;C:\\Tools' }, (path: string) => { attempted.push(path); return path === 'C:\\Tools\\glab.exe' ? path : null }, 'win32')
   assert.equal(found, 'C:\\Tools\\glab.exe'); assert.deepEqual(attempted, ['D:\\Apps\\glab\\glab.exe','C:\\Tools\\glab.exe'])
+})
+
+test('macOS GUI launches find Homebrew symlinks without the interactive shell PATH', () => {
+  for (const prefix of ['/opt/homebrew', '/usr/local']) {
+    const real = prefix + '/Cellar/glab/1.141.0/bin/glab'
+    assert.equal(findGlab({ PATH: '/usr/bin:/bin' }, (file: string) =>
+      file === prefix + '/bin/glab' ? real : null, 'darwin'), real)
+  }
+  assert.equal(findGlab({}, (file: string) => file === '/opt/local/bin/glab' ? file : null, 'darwin'), '/opt/local/bin/glab')
+})
+
+test('POSIX discovery supports spaces and user installs but refuses relative paths and unrelated symlink targets', () => {
+  for (const platform of ['darwin', 'linux']) {
+    const tried: string[] = []
+    const env = { HOME: '/users/dev', PATH: '.:bin:://server/share:/bad\npath:/custom tools/bin' }
+    const found = findGlab(env, (file: string) => {
+      tried.push(file)
+      return file === '/custom tools/bin/glab' ? file : '/usr/bin/other'
+    }, platform)
+    assert.equal(found, '/custom tools/bin/glab')
+    assert.ok(tried.every(path => /^\/[^/]/.test(path) && !path.includes('\n') && path.endsWith('/glab')))
+    assert.equal(findGlab(env, (file: string) => file === '/users/dev/.local/bin/glab' ? file : null, platform), '/users/dev/.local/bin/glab')
+    assert.equal(findGlab(env, () => '../glab', platform), null)
+  }
+  assert.equal(findGlab({}, (file: string) => file === '/usr/bin/glab' ? file : null, 'linux'), '/usr/bin/glab')
+})
+
+test('glab receives the OS login context but no token, proxy, custom helper path or host override', () => {
+  const source = { HOME: '/users/dev', USER: 'dev', TMPDIR: '/tmp', GITLAB_HOST: 'other.invalid',
+    PATH: '/custom/bin', GITLAB_TOKEN: 'fixture', GLAB_TOKEN: 'fixture', HTTPS_PROXY: 'fixture',
+    DEBUG: 'fixture', DBUS_SESSION_BUS_ADDRESS: 'unix:path=/run/user/1000/bus', XDG_RUNTIME_DIR: '/run/user/1000' }
+  const mac = glabEnvironment(source, 'darwin')
+  assert.deepEqual(mac, { GITLAB_HOST: new URL(origin).host, GLAB_PROMPT_DISABLED: '1', NO_COLOR: '1',
+    HOME: source.HOME, USER: source.USER, TMPDIR: source.TMPDIR, PATH: '/usr/bin:/bin:/usr/sbin:/sbin' })
+  assert.deepEqual(glabEnvironment(source, 'linux'), { ...mac,
+    DBUS_SESSION_BUS_ADDRESS: source.DBUS_SESSION_BUS_ADDRESS, XDG_RUNTIME_DIR: source.XDG_RUNTIME_DIR })
 })
 
 test('glab JSON input is passed by stdin and never appears in process arguments', () => {

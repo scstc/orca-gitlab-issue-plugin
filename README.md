@@ -1,12 +1,14 @@
-# GitLab Issues + Labels · 26.4.3.2
+# GitLab Issues + Labels · 26.4.3.3
 
-独立的 Orca 插件，非 Orca 官方插件。本地安装标识为 `local.simple-gitlab-issues`。面向使用公司 GitLab 的 Windows 用户，无需安装 npm 依赖。
+独立的 Orca 插件，非 Orca 官方插件。本地安装标识为 `local.simple-gitlab-issues`。面向使用公司 GitLab 的 Windows、macOS 和 Linux 用户，三种系统使用同一个包，无需安装 npm 依赖。
+
+26.4.3.3 增加 macOS 和 Linux 的 GitLab CLI 查找和调用逻辑，支持 Homebrew 软链接和带空格的安装路径。Windows 继续使用 `glab.exe`。
 
 26.4.3.1 增加排期和里程碑视图、截止日期和未指派筛选、负责人和里程碑搜索、排序、任务进度与快捷操作。沿用现有 GitLab 查询接口、写入范围和 Orca 权限。
 
 26.4.3.2 修复后台进程被回收后打开标签、详情、编辑和指派时出现的项目校验错误。保存标签前会重新读取 Issue，发现标签已变动时停止保存，保留当前选择供核对。请关闭编辑器并重新打开，按最新标签重新选择。
 
-本版分支为 `26.4.3`，发布包为 `gitlab-issues-labels-26.4.3.2.zip`。Orca 清单要求 SemVer，显示为 `26.4.3+2`。最后一位是构建号，不参与 SemVer 的版本排序。
+本版分支为 `26.4.3`，发布包为 `gitlab-issues-labels-26.4.3.3.zip`。Orca 清单要求 SemVer，显示为 `26.4.3+3`。最后一位是构建号，不参与 SemVer 的版本排序。
 
 0.2.1：关闭/重开前重新只读校验项目 membership、Issue IID、标题和状态，恢复 Orca 空闲回收 worker 后丢失的内存校验记录；目标变化时停止，请求用户刷新确认，目标已达状态时不重复写入。未扩大权限或写入范围。
 
@@ -18,10 +20,24 @@ Git 安装可在 Orca 的 Settings → Plugins → Add plugin → From a Git URL
 
 插件面板本身不检查新版本。可在 [GitHub Releases](https://github.com/scstc/orca-gitlab-issue-plugin/releases) 查看发布记录。四段发布号不属于 Orca 自动选择的三段版本标签，直接安装仓库时可能固定到当时的提交。固定到提交的安装执行 `orca plugin update` 不会跟随分支。更新时可在 From a Git URL 中粘贴目标版本的 Release 页面地址，核对版本和提交后安装。
 
-1. 解压发布 ZIP，选择**直接包含 `orca-plugin.json` 的 `orca-gitlab-issue-plugin` 文件夹**（不是 ZIP、外层 Downloads 目录或 `src` 文件夹）。
-2. Orca 最低兼容版本 **1.4.247**（本包在 **1.4.279** 实机 CLI 验证；未在所有中间旧版本运行）。若版本过低，先升级 Orca。
-3. 每位用户在自己的 Windows 上安装 GitLab CLI `glab.exe`（已实测 1.131.0），使用自己的账户和有相应项目权限的 glab 登录；不使用其他人的凭据。
-4. 在 PowerShell 中验证插件和现有登录：
+需要 Orca **1.4.247** 或更新版本。在运行 Orca 插件的电脑上安装 GitLab CLI，使用个人账号登录并确认能访问公司 GitLab。若通过 ZIP 安装，请先解压，选择**直接包含 `orca-plugin.json` 的 `orca-gitlab-issue-plugin` 文件夹**。
+
+### macOS 和 Linux
+
+macOS 已安装 Homebrew 时，可用 [`brew install glab`](https://formulae.brew.sh/formula/glab) 安装。Linux 请按 [GitLab CLI 安装说明](https://docs.gitlab.com/cli/) 安装。已有可用登录的用户可以跳过登录命令。
+
+```sh
+command -v glab
+glab --version
+glab auth login --hostname 223.112.233.194 --api-host 223.112.233.194:8888 --api-protocol http
+GITLAB_HOST=223.112.233.194:8888 glab api --method GET 'projects?membership=true&simple=true&per_page=1' --silent
+```
+
+最后一条命令只读，退出码为 0 表示请求成功。首次安装后完全退出并重启 Orca。如果从 Dock 启动时找不到 `glab`，请确认使用的是 26.4.3.3 或更新版本。插件会检查 `/opt/homebrew/bin`、`/usr/local/bin` 和 `/opt/local/bin`。自定义安装路径需要出现在 Orca 进程的 PATH 中。macOS 和 Linux 也会查找 `/usr/bin`、`/bin`、`~/.local/bin` 和 `~/bin`。
+
+### Windows
+
+在 PowerShell 中检查 glab 登录。最后两条命令适用于本地解压目录。
 
 ```powershell
 orca --version
@@ -39,7 +55,7 @@ orca plugin inspect . --json
 
 插件仅使用固定公司 GitLab：`http://223.112.233.194:8888`。每位用户使用现有个人 glab 登录，首次登录可查 `glab auth login --help` 并通过其交互式登录；1.131.0 支持 `glab auth login --hostname 223.112.233.194 --api-host 223.112.233.194:8888 --api-protocol http` 作为自建带端口实例的配置示例，登录后用上述 GET 验证。不同版本 CLI 登录行为可能差异；不要将 token 传给插件、同事或聊天工具，不要使用 `--show-token`。需要读取项目和 Issue 的 API 权限；如果要进行 Issue 操作，个人 glab 登录须有相应的写权限，GitLab 服务端最终判定。
 
-插件优先从本机 Program Files / Local AppData 常见安装目录查找 `glab.exe`，其次检查 Windows 已配置 PATH 的本地绝对目录；解析到实际文件后只执行绝对路径，拒绝相对路径、UNC 路径及非 `glab.exe`，不接受面板提供的二进制、命令或环境变量。不需要将 glab 安装在另一台机器的相同路径。若提示找不到 glab，正常安装 GitLab CLI 或检查 PATH，重启 Orca 后重试。已有凭据由 glab 自身处理。插件不读取、复制、存储或输出 token，不接入 Orca 内置 GitLab 账户。
+Windows 优先从 Program Files 和 Local AppData 常见安装目录查找 `glab.exe`。各平台均检查 PATH 中的绝对目录，解析软链接后仅运行名为 `glab` 或 Windows 下 `glab.exe` 的可执行文件。插件拒绝相对路径和 UNC 路径，不接受面板提供的二进制、命令或环境变量。已有凭据由 [glab 自行管理](https://docs.gitlab.com/cli/auth/login/)。插件不读取、复制、存储或输出 token，不接入 Orca 内置 GitLab 账户。
 
 ### Local folder 提示「orca-plugin.json 无效」
 

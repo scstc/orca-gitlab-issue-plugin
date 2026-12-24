@@ -1,4 +1,4 @@
-import { labelColors, localDay, schedule, safeIssueUrl } from './model.mjs'
+import { MAC_GLAB_MISSING, labelColors, localDay, schedule, safeIssueUrl } from './model.mjs'
 import { makeActions, icon } from './actions.mjs'
 
 const $ = id => document.getElementById(id)
@@ -11,6 +11,7 @@ let projectAbort, issueAbort, labelAbort
 const request = (name, input, signal) => orca.plugin.request(name, input, { signal, timeoutMs: 65000 })
 const message = error => {
   const text = String(error?.message || '')
+  if (text.includes(MAC_GLAB_MISSING)) return MAC_GLAB_MISSING
   const conflict = 'Labels changed in GitLab. Reopen the label editor before saving.'
   if (text.includes(conflict)) return conflict
   // Worker only emits sanitized errors, but host errors may carry details; allow known messages only.

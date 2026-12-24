@@ -1,4 +1,5 @@
 export const GITLAB_ORIGIN = 'http://223.112.233.194:8888'
+export const MAC_GLAB_MISSING = 'GitLab CLI not found on macOS. Install it with brew install glab or check the executable path, then restart Orca.'
 export const PAGE_SIZE = 30
 export const TEXT_LIMIT = 10000
 export function safeWriteText(value, limit = TEXT_LIMIT, required = false) {

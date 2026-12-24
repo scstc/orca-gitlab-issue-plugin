@@ -1,10 +1,11 @@
-// Local Windows host only. Explicit executable; never evaluate text as a command.
+// Explicit local executable; never evaluate text as a command.
 import { execFile } from 'node:child_process'
-import { realpathSync, statSync } from 'node:fs'
-import { win32 } from 'node:path'
-import { GITLAB_ORIGIN, PAGE_SIZE, TEXT_LIMIT, dueDay, localDay, issueMatches, safeIssueUrl, safeWriteText } from './model.mjs'
+import { accessSync, constants, realpathSync, statSync } from 'node:fs'
+import { dirname, posix, win32 } from 'node:path'
+import { GITLAB_ORIGIN, MAC_GLAB_MISSING, PAGE_SIZE, TEXT_LIMIT, dueDay, localDay, issueMatches, safeIssueUrl, safeWriteText } from './model.mjs'
 
 const MAX_PAGE = 10000
+const missingGlab = process.platform === 'darwin' ? MAC_GLAB_MISSING : 'glab was not found in a local installation or PATH.'
 const LABEL_PAGE_SIZE = 100
 const short = (value, max = 512) => typeof value === 'string' ? value.slice(0, max) : ''
 const positiveInt = value => Number.isSafeInteger(value) && value > 0
@@ -29,17 +30,42 @@ export function issueQuery(input) {
 
 function params(values) { return new URLSearchParams(Object.entries(values).map(([k, v]) => [k, String(v)])).toString() }
 
-// Only local absolute paths from conventional install directories or the user's PATH.
-export function findGlab(env = process.env, resolveFile = candidate => {
-  try { const real = realpathSync(candidate); return statSync(real).isFile() ? real : null } catch { return null }
-}) {
-  const directories = [env.ProgramFiles && win32.join(env.ProgramFiles, 'glab'), env['ProgramFiles(x86)'] && win32.join(env['ProgramFiles(x86)'], 'glab'), env.LOCALAPPDATA && win32.join(env.LOCALAPPDATA, 'Programs', 'glab'), ...(env.Path || env.PATH || '').split(';')]
+function executableFile(candidate) {
+  try {
+    const real = realpathSync(candidate)
+    if (!statSync(real).isFile()) return null
+    accessSync(real, constants.X_OK)
+    return real
+  } catch { return null }
+}
+
+// A GUI launch may omit Homebrew and user installation directories from PATH.
+export function findGlab(env = process.env, resolveFile = executableFile, platform = process.platform) {
+  const windows = platform === 'win32'
+  const path = windows ? win32 : posix
+  const executable = windows ? 'glab.exe' : 'glab'
+  const directories = windows ? [
+    env.ProgramFiles && win32.join(env.ProgramFiles, 'glab'),
+    env['ProgramFiles(x86)'] && win32.join(env['ProgramFiles(x86)'], 'glab'),
+    env.LOCALAPPDATA && win32.join(env.LOCALAPPDATA, 'Programs', 'glab'),
+    ...(env.Path || env.PATH || '').split(';')
+  ] : [
+    ...(platform === 'darwin' ? ['/opt/homebrew/bin', '/usr/local/bin', '/opt/local/bin'] : ['/usr/local/bin']),
+    '/usr/bin', '/bin',
+    ...(platform === 'linux' ? ['/home/linuxbrew/.linuxbrew/bin'] : []),
+    env.HOME && posix.join(env.HOME, '.local', 'bin'),
+    env.HOME && posix.join(env.HOME, 'bin'),
+    ...(env.PATH || '').split(':')
+  ]
+  const absolute = windows ? /^[a-z]:[\\/]/i : /^\/(?!\/)/
   for (let dir of directories) {
     if (!dir) continue
-    dir = dir.trim().replace(/^"|"$/g, '')
-    if (!/^[a-z]:[\\/]/i.test(dir) || /[\u0000-\u001f]/.test(dir)) continue
-    const real = resolveFile(win32.join(dir, 'glab.exe'))
-    if (real && /^[a-z]:[\\/]/i.test(real) && win32.basename(real).toLowerCase() === 'glab.exe') return real
+    if (windows) dir = dir.trim().replace(/^"|"$/g, '')
+    if (!absolute.test(dir) || /[\u0000-\u001f]/.test(dir)) continue
+    const real = resolveFile(path.join(dir, executable))
+    if (!real || !absolute.test(real) || /[\u0000-\u001f]/.test(real)) continue
+    const name = path.basename(real)
+    if ((windows ? name.toLowerCase() : name) === executable) return real
   }
   return null
 }
@@ -47,24 +73,30 @@ export function findGlab(env = process.env, resolveFile = candidate => {
 export function glabInvocation(method, endpoint, body) {
   return { args: ['api', '--method', method, endpoint, ...(body === undefined ? [] : ['--input', '-'])], stdin: body === undefined ? undefined : JSON.stringify(body) }
 }
+export function glabEnvironment(source = process.env, platform = process.platform) {
+  const env = { GITLAB_HOST: new URL(GITLAB_ORIGIN).host, NO_COLOR: '1', GLAB_PROMPT_DISABLED: '1' }
+  // Keep OS login/keyring access without copying token, debug or proxy overrides.
+  const keys = platform === 'win32'
+    ? ['SystemRoot', 'WINDIR', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'HOME', 'HOMEDRIVE', 'HOMEPATH', 'TEMP', 'TMP', 'ProgramData']
+    : ['HOME', 'USER', 'LOGNAME', 'TMPDIR', 'LANG', 'LC_ALL', 'LC_CTYPE', 'XDG_CONFIG_HOME']
+  if (platform === 'linux') keys.push('XDG_RUNTIME_DIR', 'DBUS_SESSION_BUS_ADDRESS')
+  if (platform !== 'win32') env.PATH = '/usr/bin:/bin:/usr/sbin:/sbin'
+  for (const key of keys) if (source[key]) env[key] = source[key]
+  return env
+}
 function runJson(method, endpoint, body, signal) {
   const glab = findGlab()
-  if (!glab) return Promise.reject(new Error('glab was not found in a local installation or PATH.'))
-  const env = { GITLAB_HOST: new URL(GITLAB_ORIGIN).host, NO_COLOR: '1', GLAB_PROMPT_DISABLED: '1' }
-  // Inherit only non-credential OS configuration; do not copy token/debug/proxy overrides.
-  for (const key of ['SystemRoot', 'WINDIR', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'HOME', 'HOMEDRIVE', 'HOMEPATH', 'TEMP', 'TMP', 'ProgramData']) {
-    if (process.env[key]) env[key] = process.env[key]
-  }
+  if (!glab) return Promise.reject(new Error(missingGlab))
   return new Promise((resolve, reject) => {
     const { args, stdin } = glabInvocation(method, endpoint, body)
     const child = execFile(glab, args, {
       shell: false, windowsHide: true, timeout: 12000, maxBuffer: 8 * 1024 * 1024,
-      encoding: 'utf8', signal, env, cwd: win32.dirname(glab)
+      encoding: 'utf8', signal, env: glabEnvironment(), cwd: dirname(glab)
     }, (error, stdout, stderr) => {
       if (error) {
         // Do not expose CLI output, command lines, headers or server data in diagnostics.
         const message = String(stderr || '')
-        const reason = error.code === 'ENOENT' ? 'glab was not found in a local installation or PATH.' :
+        const reason = error.code === 'ENOENT' ? missingGlab :
           /401|403|unauthorized|forbidden|not logged in|authentication/i.test(message) ? 'GitLab login or project permission is missing.' :
           /404|not found/i.test(message) ? 'Project is unavailable or you do not have permission.' :
           error.killed || /timeout|connect|dial|network|TLS/i.test(message) ? 'GitLab request timed out or the network is unavailable.' :
