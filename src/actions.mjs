@@ -8,6 +8,8 @@ const names = { detail: 'Issue details', comment: 'Comment', assign: 'Assign', e
 const submitNames = { comment: 'Send comment', assign: 'Save assignees', edit: 'Save changes', labels: 'Save labels', close: 'Confirm close', reopen: 'Confirm reopen', create: 'Create issue' }
 const successNames = { comment: 'Comment sent', assign: 'Assignees saved', edit: 'Issue updated', labels: 'Labels saved', close: 'Issue closed', reopen: 'Issue reopened', create: 'Issue created' }
 const paths = {
+  calendar:'M4 6h16v15H4zM8 3v6m8-6v6M4 11h16',
+  milestone:'M5 21V4h9l1 3h5v9h-6l-1-3H5',
   menu:'M5 12h.01M12 12h.01M19 12h.01', detail:'M7 4h7l4 4v12H7zM14 4v5h5M10 13h5m-5 3h5',
   comment:'M4 5h16v12H9l-5 4z', assign:'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8m-7 8v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2',
   edit:'m5 16 10-10 3 3-10 10H5zM13 8l3 3', labels:'M4 4h8l8 8-8 8-8-8zM8 8h.01', close:'M5 12a7 7 0 1 0 14 0 7 7 0 0 0-14 0m4 0 2 2 4-4',
@@ -22,7 +24,13 @@ export function makeActions({ request, rerender, project, projectLabels, notify,
   let active = null, menu = null
   const base = e => ({ projectId: e.projectId, iid: e.issue.iid })
   const still = e => active === e
-  function cancel() { if (!active?.busy) { const iid=active?.issue?.iid; active = null; menu = null; rerender(); (iid?document.querySelector(`[aria-label="Actions for #${iid}"]`):document.querySelector('#new-issue'))?.focus() } }
+  function cancel() {
+    if (active?.busy) return
+    const iid = active?.issue?.iid
+    const selector = iid ? `[aria-label="${active.focus || 'Actions'} for #${iid}"]` : '#new-issue'
+    active = null; menu = null; rerender()
+    document.querySelector(selector)?.focus()
+  }
   async function loadMembers(e, search, page = 1) {
     if (e.membersLoading) return
     e.membersLoading = true; e.memberError = ''; e.memberSearch = search; rerender()
@@ -53,10 +61,11 @@ export function makeActions({ request, rerender, project, projectLabels, notify,
     } catch (err) { if (still(e)) e.error = errorMessage(err) }
     finally { if (still(e)) { e.loading = false; rerender() } }
   }
-  function begin(mode, issue) {
+  function begin(mode, issue, focus) {
     if (active || !project()?.id) return
     const p = project(); menu = null; notify('',false)
     const e = active = { mode, issue, projectId:p.id, projectName:p.name, busy:false, error:'', body:'', title:'', description:'', labelIds:new Set(), initialLabels:[], memberIds:new Set(), initialMembers:[], people:new Map(), memberRows:[], memberPage:null, memberSearch:'', memberError:'', notes:[], notesPage:null, notesError:'' }
+    e.focus = focus
     rerender()
     if (['detail','edit','assign','labels'].includes(mode)) void loadDetail(e)
     else if (mode === 'create') { void loadMembers(e, ''); queueMicrotask(() => document.querySelector('.action-editor .input-field input')?.focus()) }
@@ -151,6 +160,16 @@ export function makeActions({ request, rerender, project, projectLabels, notify,
     get active(){return active},
     clearMenu(){menu=null},
     beginNew(){begin('create',null)},
+    quick(issue, mode) {
+      const label = mode === 'detail' ? 'Details' : 'Comment'
+      const b = button('', () => begin(mode, issue, label), 'quick-action')
+      b.append(icon(mode))
+      if (mode === 'comment' && issue.comments != null) b.append(element('span', '', issue.comments))
+      b.title = `${label} for #${issue.iid}`
+      b.setAttribute('aria-label', b.title)
+      b.disabled = Boolean(active)
+      return b
+    },
     meta(issue){const b=button('',()=>{menu=menu===issue.iid?null:issue.iid;rerender();(menu?document.querySelector('.row-menu button'):document.querySelector(`[aria-label="Actions for #${issue.iid}"]`))?.focus()},'row-menu-button');b.append(icon('menu'));b.title=`Actions for #${issue.iid}`;b.setAttribute('aria-label',b.title);b.setAttribute('aria-expanded',String(menu===issue.iid));b.disabled=Boolean(active);return b},
     row(issue){ if(active?.issue?.iid===issue.iid&&active.projectId===project()?.id)return editor(active);if(menu!==issue.iid||active)return null;const box=element('div','row-menu');for(const mode of ['detail','comment','assign','edit','labels',issue.state==='opened'?'close':'reopen']){const b=button('',()=>begin(mode,issue),mode==='close'?'menu-danger':'');b.append(icon(mode),element('span','',mode==='detail'?'Details':mode==='edit'?'Edit details':mode==='labels'?'Labels':names[mode]));b.setAttribute('aria-label',names[mode]);b.title=names[mode];box.append(b)}return box },
     newEditor(){return active?.mode==='create'?editor(active):null}

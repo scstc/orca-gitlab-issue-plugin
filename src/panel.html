@@ -23,20 +23,45 @@
         <button id="project-more" type="button" hidden>More projects</button>
       </div>
       <div id="project-note" class="muted project-note" role="status" hidden></div>
-      <form id="issue-search-form" class="issue-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4" stroke-linecap="round"/></svg><label class="sr-only" for="search">Search issues</label><input type="search" id="search" maxlength="200" placeholder="Search title, #IID, label…"><button type="submit" class="search-submit" aria-label="Search" title="Search (Enter)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M20 6v5a4 4 0 0 1-4 4H4m5-5-5 5 5 5" stroke-linecap="round" stroke-linejoin="round"/></svg></button></form>
+      <form id="issue-search-form" class="issue-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4" stroke-linecap="round"/></svg><label class="sr-only" for="search">Search issues</label><input type="search" id="search" maxlength="200" placeholder="Search issues, @user…" title="Search title, #IID, label, assignee or milestone"><button type="submit" class="search-submit" aria-label="Search" title="Search (Enter)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M20 6v5a4 4 0 0 1-4 4H4m5-5-5 5 5 5" stroke-linecap="round" stroke-linejoin="round"/></svg></button></form>
       <div class="filter-row">
         <div class="state-row" role="group" aria-label="Issue state"><button type="button" data-state="opened" aria-pressed="true">Open</button><button type="button" data-state="closed" aria-pressed="false">Closed</button><button type="button" data-state="all" aria-pressed="false">All</button></div>
         <button id="filter-toggle" type="button" class="filter-button" aria-expanded="false" aria-controls="filter-options" aria-label="Filters"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 7h16M7 12h10m-7 5h4" stroke-linecap="round"/></svg><span>Filters</span><span id="filter-count" class="filter-count" hidden></span></button>
       </div>
       <div id="filter-options" class="disclosure filter-options" hidden>
-        <label class="check"><input type="checkbox" id="mine"> Assigned to me</label>
+        <div class="assignment-options">
+          <label class="check"><input type="checkbox" id="mine"> Assigned to me</label>
+          <label class="check"><input type="checkbox" id="unassigned"> Unassigned</label>
+        </div>
+        <label class="filter-label" for="due">Deadline · open issues</label>
+        <select id="due">
+          <option value="">Any deadline</option>
+          <option value="overdue">Overdue</option>
+          <option value="today">Due today</option>
+          <option value="week">Next 7 days</option>
+          <option value="later">Later</option>
+          <option value="none">No due date</option>
+        </select>
         <label class="filter-label" for="label">Label</label><select id="label"><option value="">All labels</option></select>
       </div>
       <div id="active-filters" class="active-filters" aria-label="Active filters" hidden></div>
       <p id="label-warning" class="warning" role="status" hidden></p>
     </section>
     <section aria-label="Issues" class="results">
-      <div class="section-heading"><span class="section-label">Issue list <span id="count" class="muted" aria-live="polite"></span></span><span class="muted sort-note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M8 4v15m-4-4 4 4 4-4M16 5h4m-4 5h4m-4 5h4" stroke-linecap="round" stroke-linejoin="round"/></svg>Recently updated</span></div>
+      <div class="section-heading">
+        <select id="view" aria-label="Issue view">
+          <option value="list">List</option>
+          <option value="schedule">Schedule</option>
+          <option value="milestone">Milestones</option>
+        </select>
+        <span id="count" class="muted" aria-live="polite" aria-atomic="true"></span>
+        <select id="sort" aria-label="Sort issues">
+          <option value="updated">Last updated</option>
+          <option value="stale">Least recent</option>
+          <option value="newest">Newest first</option>
+          <option value="oldest">Oldest first</option>
+        </select>
+      </div>
       <p id="action-note" class="action-note" role="status" hidden></p>
       <div id="new-editor" hidden></div>
       <div id="status" role="status" aria-live="polite" class="empty"></div>

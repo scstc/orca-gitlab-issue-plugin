@@ -1,8 +1,10 @@
-import { labelColors, safeIssueUrl } from './model.mjs'
+import { labelColors, localDay, schedule, safeIssueUrl } from './model.mjs'
 import { makeActions, icon } from './actions.mjs'
 
 const $ = id => document.getElementById(id)
-const els = Object.fromEntries(['refresh','new-issue','new-editor','action-note','project-toggle','project-find','project-form','project-search','project','project-note','project-more','filter-toggle','filter-options','filter-count','active-filters','mine','issue-search-form','search','label','label-warning','count','status','issues','more','open-note'].map(id => [id, $(id)]))
+const els = Object.fromEntries(['refresh','new-issue','new-editor','action-note','project-toggle','project-find','project-form','project-search','project','project-note','project-more','filter-toggle','filter-options','filter-count','active-filters','mine','unassigned','due','view','sort','issue-search-form','search','label','label-warning','count','status','issues','more','open-note'].map(id => [id, $(id)]))
+const collapsed = new Set()
+const periods = new Map([...Array.from(els.due.options).slice(1).map(o => [o.value, o.text]), ['closed', 'Closed']])
 const state = { projects: [], projectId: null, projectPage: null, projectSearch: '', labels: new Map(), projectLabels: new Set(), issues: [], next: null, issueState: 'opened', search: '', label: '', linkStatus: '', projectLoading: false, issueLoading: false, issueError: '', labelWarning: '' }
 let projectRun = 0, issueRun = 0, labelRun = 0
 let projectAbort, issueAbort, labelAbort
@@ -36,6 +38,8 @@ function renderActiveFilters() {
   const holder = els['active-filters']; holder.replaceChildren()
   const values = []
   if (els.mine.checked) values.push({ label: 'Assigned to me', clear: () => { els.mine.checked = false; void loadIssues() } })
+  if (els.unassigned.checked) values.push({ label: 'Unassigned', clear: () => { els.unassigned.checked = false; void loadIssues() } })
+  if (els.due.value) values.push({ label: periods.get(els.due.value), clear: () => { els.due.value = ''; void loadIssues() } })
   if (state.label) values.push({ label: state.label, clear: () => { state.label = ''; renderLabels(); void loadIssues() } })
   for (const { label, clear } of values) {
     const chip = node('button', 'active-chip'); chip.type = 'button'; chip.title = `Remove filter: ${label}`; chip.setAttribute('aria-label', `Remove filter: ${label}`); chip.disabled = Boolean(actions.active)
@@ -43,6 +47,16 @@ function renderActiveFilters() {
     chip.addEventListener('click', clear); holder.append(chip)
   }
   holder.hidden = !values.length
+  if (values.length > 1) {
+    const reset = node('button', 'clear-filters', 'Clear filters')
+    reset.disabled = Boolean(actions.active)
+    reset.addEventListener('click', () => {
+      els.mine.checked = els.unassigned.checked = false
+      els.due.value = state.label = ''
+      renderLabels(); void loadIssues()
+    })
+    holder.append(reset)
+  }
   els['filter-count'].hidden = !values.length; els['filter-count'].textContent = String(values.length)
   els['filter-toggle'].setAttribute('aria-label', values.length ? `Filters (${values.length} active)` : 'Filters')
 }
@@ -60,9 +74,42 @@ function renderLabels() {
   renderActiveFilters()
 }
 function showStatus(text) { els.status.textContent = text; els.status.hidden = !text; els.status.toggleAttribute('data-error', Boolean(state.issueError)) }
-function issueCard(issue) {
+function planning(issue, period) {
+  const row = node('div', 'planning muted')
+  if (issue.dueDate) {
+    const due = node('span', 'deadline')
+    const deadline = new Date(issue.dueDate)
+    const date = deadline.toLocaleDateString([], { month: 'short', day: 'numeric', timeZone: 'UTC',
+      ...(deadline.getUTCFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) })
+    const text = period === 'today' ? 'Due today' : period === 'overdue' ? `Overdue · ${date}` : date
+    due.append(icon('calendar'), node('span', '', text))
+    due.dataset.period = period; due.title = `Due ${issue.dueDate}`
+    row.append(due)
+  }
+  if (issue.tasks) {
+    const { done, count } = issue.tasks
+    const tasks = node('span', 'tasks')
+    const progress = node('progress')
+    progress.max = count; progress.value = done
+    tasks.title = `${done} of ${count} tasks complete`
+    progress.setAttribute('aria-label', tasks.title)
+    tasks.append(progress, node('span', '', `${done}/${count}`))
+    row.append(tasks)
+  }
+  if (issue.milestone?.title && els.view.value !== 'milestone') {
+    const milestone = node('span', 'milestone')
+    milestone.title = issue.milestone.title
+    milestone.append(icon('milestone'), node('span', '', milestone.title))
+    row.append(milestone)
+  }
+  return row
+}
+function issueCard(issue, period) {
   const card = node('article', 'issue')
-  const meta = node('div', 'issue-meta'); meta.append(node('span', 'iid', `#${issue.iid}`), node('span', `state ${issue.state === 'closed' ? 'closed' : ''}`, issue.state === 'closed' ? 'Closed' : 'Open'), actions.meta(issue)); card.append(meta)
+  const meta = node('div', 'issue-meta')
+  meta.append(node('span', 'iid', `#${issue.iid}`), node('span', `state ${issue.state === 'closed' ? 'closed' : ''}`, issue.state === 'closed' ? 'Closed' : 'Open'),
+    actions.quick(issue, 'detail'), actions.quick(issue, 'comment'), actions.meta(issue))
+  card.append(meta)
   const url = safeIssueUrl(issue.url, issue.iid)
   const title = node(url ? 'button' : 'div', 'issue-title', issue.title || '(Untitled issue)')
   if (url) { title.type = 'button'; title.title = `${issue.title || '(Untitled issue)'} — Open in GitLab`; title.addEventListener('click', async () => {
@@ -77,16 +124,52 @@ function issueCard(issue) {
     chip.disabled = Boolean(actions.active); chip.addEventListener('click', () => { state.label = name; renderLabels(); void loadIssues() }); labels.append(chip)
   }
   card.append(labels)
+  const plan = planning(issue, period)
+  if (plan.childElementCount) card.append(plan)
   const bottom = node('div', 'issue-bottom muted'); const date = new Date(issue.updatedAt)
   const updated = node('span'); updated.append(icon('clock'),node('span','',Number.isNaN(date.valueOf()) ? 'Updated time unavailable' : `${date.toLocaleDateString([], { month: 'short', day: 'numeric', ...(date.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) })} · ${date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`));
   if (!Number.isNaN(date.valueOf())) updated.title = date.toLocaleString(); bottom.append(updated)
   if (issue.assignees.length) { const assignee = node('span', 'assignee'); assignee.append(icon('assign'),node('span','assignee-text',issue.assignees.join(', '))); assignee.title = issue.assignees.join(', '); bottom.append(assignee) }
+  else bottom.append(node('span', '', 'Unassigned'))
   card.append(bottom); const rowAction = actions.row(issue); if (rowAction) card.append(rowAction); return card
 }
+function issueRows() {
+  const today = localDay()
+  const view = els.view.value
+  const cards = state.issues.map(issue => ({ issue, period: schedule(issue, today) }))
+  if (view === 'list') return cards.map(({ issue, period }) => issueCard(issue, period))
+  const groups = new Map()
+  for (const item of cards) {
+    const key = view === 'schedule' ? item.period : item.issue.milestone?.id ?? null
+    if (!groups.has(key)) groups.set(key, [])
+    groups.get(key).push(item)
+  }
+  const keys = view === 'schedule' ? [...periods.keys()].filter(key => groups.has(key)) : [...groups.keys()]
+  return keys.map(key => {
+    const items = groups.get(key)
+    const label = view === 'schedule' ? periods.get(key) : items[0].issue.milestone?.title || 'No milestone'
+    const group = node('section', 'issue-group')
+    const toggle = node('button', 'group-toggle')
+    toggle.type = 'button'; toggle.disabled = Boolean(actions.active)
+    toggle.append(node('span', 'group-name', label), node('span', 'group-count', items.length))
+    toggle.title = `${label} · ${items.length} loaded`
+    if (view === 'schedule') toggle.dataset.period = key
+    const rows = node('div')
+    rows.append(...items.map(({ issue, period }) => issueCard(issue, period)))
+    function expand(open) {
+      disclosure(toggle, rows, open)
+      if (open) collapsed.delete(key); else collapsed.add(key)
+    }
+    expand(!collapsed.has(key) || items.some(({ issue }) => actions.active?.issue?.iid === issue.iid))
+    toggle.addEventListener('click', () => expand(rows.hidden))
+    group.append(toggle, rows)
+    return group
+  })
+}
 function renderIssues() {
-  els.count.textContent = state.issueLoading && !state.issues.length ? 'Loading…' : `${state.issues.length} shown`
+  els.count.textContent = state.issueLoading && !state.issues.length ? 'Loading…' : `${state.issues.length} loaded`
   renderActiveFilters()
-  els.issues.replaceChildren(...state.issues.map(issueCard))
+  els.issues.replaceChildren(...issueRows())
   const newEditor = actions.newEditor(); els['new-editor'].replaceChildren(...(newEditor ? [newEditor] : [])); els['new-editor'].hidden = !newEditor
   els.more.hidden = !state.next
   els.more.disabled = state.issueLoading || Boolean(actions.active)
@@ -98,6 +181,8 @@ function renderIssues() {
   els['new-issue'].disabled = !state.projectId || state.projectLoading || state.issueLoading || locked
   els.project.disabled = state.projectLoading || locked
   for (const control of document.querySelectorAll('.controls button,.controls input,.controls select')) if (control !== els.project && control !== els['project-more']) control.disabled = locked
+  els.sort.disabled = els.view.disabled = locked
+  els.due.disabled = locked || state.issueState === 'closed'
   els['project-more'].disabled = state.projectLoading || locked
 }
 async function loadProjects(search, page = 1, hint = '') {
@@ -132,11 +217,12 @@ async function chooseProject(id) {
 async function loadIssues(append = false) {
   const page = append ? state.next : 1; if (!page) return
   const run = ++issueRun; issueAbort?.abort(); issueAbort = new AbortController()
-  state.issueError = ''; if (!append) { state.issues = []; state.next = null; actions.clearMenu() }
+  state.issueError = ''; if (!append) { state.issues = []; state.next = null; actions.clearMenu(); collapsed.clear() }
   state.issueLoading = Boolean(state.projectId); renderIssues()
   if (!state.projectId) return
   try {
-    const result = await request('issues.list', { projectId: state.projectId, state: state.issueState, mine: els.mine.checked, search: state.search, label: state.label, page }, issueAbort.signal)
+    const result = await request('issues.list', { projectId: state.projectId, state: state.issueState, mine: els.mine.checked,
+      unassigned: els.unassigned.checked, due: els.due.value, sort: els.sort.value, search: state.search, label: state.label, page }, issueAbort.signal)
     if (run !== issueRun) return
     state.issues = [...new Map([...state.issues, ...result.items].map(i => [i.iid, i])).values()]; state.next = result.nextPage
     for (const i of result.items) for (const l of i.labels) if (!state.labels.has(l)) state.labels.set(l, null)
@@ -153,8 +239,17 @@ els['project-more'].addEventListener('click', () => void loadProjects(state.proj
 els.project.addEventListener('change', () => { disclosure(els['project-toggle'], els['project-find'], false); if (els['project-note'].dataset.kind === 'match') projectNote('', 'normal'); renderProjectNote(); void chooseProject(Number(els.project.value) || null) })
 els.refresh.addEventListener('click', async () => { const selected = state.projects.find(p => p.id === state.projectId); await loadProjects(selected?.name.split('/').at(-1) || state.projectSearch); await chooseProject(state.projectId) })
 els['new-issue'].addEventListener('click', () => actions.beginNew())
-document.querySelectorAll('[data-state]').forEach(btn => btn.addEventListener('click', () => { state.issueState = btn.dataset.state; document.querySelectorAll('[data-state]').forEach(b => b.setAttribute('aria-pressed', String(b === btn))); void loadIssues() }))
-els.mine.addEventListener('change', () => void loadIssues())
+document.querySelectorAll('[data-state]').forEach(btn => btn.addEventListener('click', () => {
+  state.issueState = btn.dataset.state
+  if (state.issueState === 'closed') els.due.value = ''
+  document.querySelectorAll('[data-state]').forEach(b => b.setAttribute('aria-pressed', String(b === btn)))
+  void loadIssues()
+}))
+els.mine.addEventListener('change', () => { if (els.mine.checked) els.unassigned.checked = false; void loadIssues() })
+els.unassigned.addEventListener('change', () => { if (els.unassigned.checked) els.mine.checked = false; void loadIssues() })
+els.due.addEventListener('change', () => void loadIssues())
+els.sort.addEventListener('change', () => void loadIssues())
+els.view.addEventListener('change', () => { collapsed.clear(); actions.clearMenu(); renderIssues() })
 els['issue-search-form'].addEventListener('submit', e => { e.preventDefault(); state.search = els.search.value.trim(); void loadIssues() })
 els.search.addEventListener('search', () => { if (!els.search.value) { state.search = ''; void loadIssues() } })
 els.label.addEventListener('change', () => { state.label = els.label.value; void loadIssues() })

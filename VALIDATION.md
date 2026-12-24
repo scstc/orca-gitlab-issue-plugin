@@ -1,0 +1,47 @@
+# 26.4.3.1 verification record — 2026-12-24
+
+- Branch `26.4.3`, package `.orca/release/gitlab-issues-labels-26.4.3.1.zip`, manifest version `26.4.3+1`. Orca 1.4.321 rejected a four-part version and accepted the SemVer build number.
+- ZIP SHA-256 `b8cb496677e6f6f9874cb30190a69dc3201d0d65c8634d931b9d47520b4bb345`. The nine extracted files matched the source files and passed Orca validate, inspect and check. The panel uses the existing trusted worker and workspace read capability.
+- TypeScript passed. All 12 worker tests passed with no skips. Chromium passed all six light/dark and width combinations at 250, 320 and 400 px, including deadline and milestone grouping, pagination, sorting, quick actions and filters. Both management scenarios passed with simulated writes. Screenshots use the prefix `.orca/shots/26.4.3.1-fixture-`.
+- No live GitLab writes, plugin installation or native panel verification were performed for this build.
+
+# 0.2.0 verification record — 2026-11-27
+
+## Release
+
+- Share ZIP: `.orca/release/gitlab-issues-labels-0.2.0.zip`
+- SHA-256: `247ed25232eb59c7bd504cd8ce1cc9684c35edb0b161110ddbb1892904a019c1`
+- Extracted copy: `.orca/release/check-247ed25232eb/orca-gitlab-issue-plugin`
+- Orca inspect content hash: `cc6b55dcb8fb32f9d9f6b4776605c6031b6f56b7e91e285fd7e7f94ff92ad971`
+- Nine files only: manifest, README, seven runtime files under `src/`. ZIP has a single root directory, no screenshots, tests, generated types, cache, credentials or machine-specific user directory. Rebuild with `python tests/package_release.py`.
+- Extracted copy: `orca plugin validate` and `inspect` report valid; `orca plugin install <extracted folder> --json` without `--approve` returned `approval_required`, exit 3, and **Nothing changed: 0.1.0 stays as it is until this is approved**. Checked plugin list afterward: 0.1.0 was still running, 0.2.0 was not installed or enabled.
+
+## Compatibility diagnosis
+
+Local SDK documentation establishes manifest format 2 is supported from 1.4.245; absent publisher and `ui: html` from 1.4.246; `workspace.list` requires host API 1.3, first shipped in 1.4.247. `engines.orca` now declares `>=1.4.247`, versus the previous overly restrictive `>=1.4.279`. The manifest is valid UTF-8 without BOM; referenced paths are relative and present. Actual validation was on 1.4.279. The other Windows machine's Orca version and detailed diagnostic are unknown, so its specific failure is not conclusively identified. The runtime discovers a local `glab.exe` via standard install directories or configured absolute PATH, with no fixed personal path or supplied credentials.
+
+## Real read-only API evidence (exact extracted artifact)
+
+- `glab` 1.131.0, dynamically discovered. The artifact's `makeClient()` found the authorized project, 2 real label metadata entries with valid colors, 4 open issues (all tagged, all 4 valid URLs), 2 assigned-to-me issues, 2 exact label filter matches, 1 exact IID match, 9 active project member candidates; detail and notes GET worked (sample's first notes page empty), due date and milestone fields available. A separate GET to project milestones returned zero active milestones. Counts only; no member names or business contents recorded.
+- No real POST/PUT was performed. The only writes tested were independent stubbed/fixture transports. The selected project had no active milestones and write permission for planning fields was not established, so due date and milestone display is implemented in detail, but their edit is deliberately not enabled.
+
+## Checks
+
+- `orca plugin types . --json` success; `tsc -p .` exit 0; `orca plugin test . --json` 9/9 pass, no skips; `orca plugin validate . --json`, `orca plugin check . --json`, extracted copy `validate/inspect` pass. Orca check does not render HTML (panels: `[]`); browser tests provide separate rendering validation.
+- Unit tests: input/path/project/IID/member/label boundaries, same-project scope, quick-action rejection, transport stdin JSON, exact fixed method/path/body for comment/create/edit/labels/assign/unassign/close/reopen, no-op assignment, pending-operation suppression and no automatic retry.
+- `python tests/browser_preview.py`: 6/6 theme/width combinations (light/dark at 250/320/400 px) plus all management forms at light 320 and dark 250; all passed, no page errors or horizontal overflow. Includes project search/paging, states, assigned, label selection, title/IID/label search, URL opening through simulated bridge, labels with exact color dots, contrast ≥4.5 in fixture, long-label clipping/tooltip, 3-line title, missing metadata and no labels, keyboard focus, permission failure, safe HTML-as-text, comment history paging, blank/slash-command validation, draft recovery, confirmation and duplicate-submit prevention. Browser screenshots only use synthetic data/theme tokens; no runtime fixture is packaged.
+- 400px default first row moved from ~472px to 213px (55% reduction). New version uses small header action, project and single search, filter disclosure, continuous rows, muted metadata, authentic label dots and subtle tint, row menu without always-visible action buttons.
+
+## Screenshots (all fixtures)
+
+- `.orca/shots/compare-light-400.png` / `compare-dark-250.png`: side-by-side before/after.
+- `.orca/shots/v02-fixture-{light,dark}-{250,320,400}.png`: default.
+- `.orca/shots/v02-fixture-filters-{light,dark}-320.png`: filter disclosure + selections.
+- `.orca/shots/v02-fixture-all-{light,dark}-320.png`: no labels and closed state.
+- `.orca/shots/v02-fixture-long-title-{light,dark}-250.png`: clipping and full tooltip.
+- `.orca/shots/v02-fixture-error-{light,dark}-320.png`: grouped read error.
+- `.orca/shots/v02-fixture-{menu,details,comment,comment-error,assign,edit,labels,close,new}-{light-320,dark-250}.png`: management forms and failure recovery.
+
+## Remaining verification
+
+User must approve the new trusted-worker package and its explicit GitLab write operations. Native Orca 0.2.0 injection/runtime and real writes have not been verified, and no claim is made that GitLab grants every account modification rights. The prior installed 0.1.0 was not altered.

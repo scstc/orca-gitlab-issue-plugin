@@ -2,7 +2,7 @@
 import { execFile } from 'node:child_process'
 import { realpathSync, statSync } from 'node:fs'
 import { win32 } from 'node:path'
-import { GITLAB_ORIGIN, PAGE_SIZE, TEXT_LIMIT, issueMatches, safeIssueUrl, safeWriteText } from './model.mjs'
+import { GITLAB_ORIGIN, PAGE_SIZE, TEXT_LIMIT, dueDay, localDay, issueMatches, safeIssueUrl, safeWriteText } from './model.mjs'
 
 const MAX_PAGE = 10000
 const LABEL_PAGE_SIZE = 100
@@ -18,10 +18,13 @@ export function projectQuery(input) {
 }
 
 export function issueQuery(input) {
-  if (!strictRecord(input, ['projectId', 'state', 'mine', 'search', 'label', 'page']) || !positiveInt(input.projectId) ||
+  if (!strictRecord(input, ['projectId', 'state', 'mine', 'search', 'label', 'page', 'due', 'unassigned', 'sort']) || !positiveInt(input.projectId) ||
       !['opened', 'closed', 'all'].includes(input.state) || typeof input.mine !== 'boolean' ||
       !validText(input.search, 200) || !validText(input.label, 255) || !positiveInt(input.page) || input.page > MAX_PAGE) fail()
-  return { projectId: input.projectId, state: input.state, mine: input.mine, search: input.search.trim(), label: input.label, page: input.page }
+  const { due = '', unassigned = false, sort = 'updated' } = input
+  if (!['', 'overdue', 'today', 'week', 'later', 'none'].includes(due) || (due && input.state === 'closed') ||
+      typeof unassigned !== 'boolean' || (unassigned && input.mine) || !['updated', 'newest', 'oldest', 'stale'].includes(sort)) fail()
+  return { projectId: input.projectId, state: input.state, mine: input.mine, search: input.search.trim(), label: input.label, page: input.page, due, unassigned, sort }
 }
 
 function params(values) { return new URLSearchParams(Object.entries(values).map(([k, v]) => [k, String(v)])).toString() }
@@ -98,8 +101,16 @@ const issueResult = (r, projectId, iid) => {
   if (!r || r.project_id !== projectId || !positiveInt(r.iid) || (iid && r.iid !== iid)) inputError('GitLab returned an unexpected response.')
   return r
 }
+function taskProgress(status) {
+  const { count, completed_count: done } = status || {}
+  return positiveInt(count) && Number.isSafeInteger(done) && done >= 0 && done <= count ? { count, done } : null
+}
 const displayIssue = i => ({
   iid: i.iid, title: short(i.title, 4096), state: i.state, updatedAt: short(i.updated_at, 64),
+  dueDate: dueDay(i.due_date) === null ? '' : i.due_date,
+  milestone: positiveInt(i.milestone?.id) ? { id: i.milestone.id, title: short(i.milestone.title, 255) } : null,
+  comments: Number.isSafeInteger(i.user_notes_count) && i.user_notes_count >= 0 ? i.user_notes_count : null,
+  tasks: taskProgress(i.task_completion_status),
   labels: Array.isArray(i.labels) ? i.labels.filter(name => validText(name, 255)).slice(0, 100) : [],
   assignees: issuePeople(i).map(a => short(a?.name || a?.username, 100)).filter(Boolean).slice(0, 10),
   assigneeMembers: people(i).slice(0, 20), url: safeIssueUrl(i.web_url, i.iid)
@@ -160,12 +171,17 @@ export function makeClient(get = readJson, write = get === readJson ? writeJson 
     async issues(input, signal) {
       const q = issueQuery(input)
       requireProject(q.projectId)
+      const today = localDay()
+      const orderBy = ['newest', 'oldest'].includes(q.sort) ? 'created_at' : 'updated_at'
+      const direction = ['oldest', 'stale'].includes(q.sort) ? 'asc' : 'desc'
       // Match title, IID and labels across source pages, not just the currently visible rows.
       // Exact local label match also handles commas and reserved GitLab filter names safely.
       let page = q.page
       for (let scan = 0; scan < 5; scan++, page++) {
-        const rows = arr(await get(`projects/${q.projectId}/issues?${params({ state: q.state, scope: q.mine ? 'assigned_to_me' : 'all', per_page: PAGE_SIZE, page, order_by: 'updated_at', sort: 'desc' })}`, signal))
-        const items = rows.filter(i => i.project_id === q.projectId && positiveInt(i.iid) && ['opened', 'closed'].includes(i.state)).map(i => ({ raw: i, item: displayIssue(i) })).filter(i => issueMatches(i.item, q.search, q.label))
+        const rows = arr(await get(`projects/${q.projectId}/issues?${params({ state: q.state, scope: q.mine ? 'assigned_to_me' : 'all', per_page: PAGE_SIZE, page, order_by: orderBy, sort: direction })}`, signal))
+        const items = rows.filter(i => i.project_id === q.projectId && positiveInt(i.iid) && ['opened', 'closed'].includes(i.state))
+          .map(i => ({ raw: i, item: displayIssue(i) }))
+          .filter(i => issueMatches(i.item, q.search, q.label, q.due, q.unassigned, today))
         items.forEach(i => remember(q.projectId, i.raw))
         const nextPage = rows.length === PAGE_SIZE && page < MAX_PAGE ? page + 1 : null
         if (items.length || !nextPage || scan === 4) return { items: items.map(i => i.item), nextPage }
@@ -185,7 +201,7 @@ export function makeClient(get = readJson, write = get === readJson ? writeJson 
       const { path } = target(input, [])
       const r = issueResult(await get(path, signal), input.projectId, input.iid); remember(input.projectId, r)
       const description = typeof r.description === 'string' ? r.description : ''
-      return { ...displayIssue(r), description: short(description, TEXT_LIMIT), descriptionTruncated: description.length > TEXT_LIMIT, labelsTruncated: Array.isArray(r.labels) && r.labels.length > 100, assigneesTruncated: people(r).length > 20, createdAt: short(r.created_at, 64), dueDate: short(r.due_date, 32), milestone: r.milestone ? { id: r.milestone.id, title: short(r.milestone.title, 255) } : null }
+      return { ...displayIssue(r), description: short(description, TEXT_LIMIT), descriptionTruncated: description.length > TEXT_LIMIT, labelsTruncated: Array.isArray(r.labels) && r.labels.length > 100, assigneesTruncated: people(r).length > 20, createdAt: short(r.created_at, 64) }
     },
     async notes(input, signal) {
       const { path } = target(input, ['page']); if (!positiveInt(input.page) || input.page > MAX_PAGE) fail()

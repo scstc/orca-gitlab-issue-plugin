@@ -14,13 +14,36 @@ export function labelColors(color) {
   return { background: color, foreground: luminance > 0.17912878 ? '#000000' : '#ffffff' }
 }
 
-export function issueMatches(issue, search, label) {
+// GitLab deadlines are calendar dates. Compare local calendar days without DST offsets.
+export function localDay(now = new Date()) {
+  return Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())
+}
+
+export function dueDay(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null
+  const day = Date.parse(value)
+  return Number.isFinite(day) && new Date(day).toISOString().startsWith(value) ? day : null
+}
+
+export function schedule(issue, today = localDay()) {
+  if (issue.state === 'closed') return 'closed'
+  const day = dueDay(issue.dueDate)
+  if (day === null) return 'none'
+  const days = (day - today) / 86400000
+  return days < 0 ? 'overdue' : days === 0 ? 'today' : days <= 7 ? 'week' : 'later'
+}
+
+export function issueMatches(issue, search, label, due = '', unassigned = false, today = localDay()) {
   if (label && !issue.labels.includes(label)) return false
+  if (unassigned && issue.assignees.length) return false
+  if (due && schedule(issue, today) !== due) return false
   const q = search.trim().toLocaleLowerCase()
   if (!q) return true
   if (/^#\d+$/.test(q)) return `#${issue.iid}` === q
   return String(issue.iid).includes(q) || issue.title.toLocaleLowerCase().includes(q) ||
-    issue.labels.some(name => name.toLocaleLowerCase().includes(q))
+    [...issue.labels, issue.milestone?.title, ...(issue.assignees || []),
+      ...(issue.assigneeMembers || []).map(p => '@' + p.username)]
+      .some(name => name?.toLocaleLowerCase().includes(q))
 }
 
 export function safeIssueUrl(value, iid) {
