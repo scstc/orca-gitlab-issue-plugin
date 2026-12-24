@@ -1,3 +1,9 @@
+# 26.4.3.2 verification record — 2026-12-24
+
+- Package `.orca/release/gitlab-issues-labels-26.4.3.2.zip`, manifest `26.4.3+2`, SHA-256 `4ff56844bb1b487adcf8f08b7dcd5552474da7f19e9f5f02bb22da80cbb5b74c`. The nine extracted files passed Orca validate, inspect and check.
+- TypeScript passed. All 13 worker tests passed with no skips. Chromium passed the six theme and width cases and both management scenarios, including Retry, a label conflict, selection retention and a simulated worker restart.
+- The packaged worker code read a real issue and project labels with a new client at each stage. A stub intercepted the expected label delta before transmission. No live GitLab write or native panel interaction was tested.
+
 # 26.4.3.1 verification record — 2026-12-24
 
 - Branch `26.4.3`, package `.orca/release/gitlab-issues-labels-26.4.3.1.zip`, manifest version `26.4.3+1`. Orca 1.4.321 rejected a four-part version and accepted the SemVer build number.

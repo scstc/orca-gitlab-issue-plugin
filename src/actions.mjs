@@ -53,7 +53,7 @@ export function makeActions({ request, rerender, project, projectLabels, notify,
   async function loadDetail(e) {
     e.loading = true; e.error = ''; rerender()
     try {
-      const d = await request('issue.detail', base(e)); if (!still(e)) return
+      const d = await request('issue.detail', { ...base(e), projectName: e.projectName }); if (!still(e)) return
       e.detail = d; e.title = d.title; e.description = d.description; e.labelIds = new Set(d.labels); e.initialLabels = [...d.labels]; e.memberIds = new Set((d.assigneeMembers || []).map(p => p.id)); e.initialMembers = [...e.memberIds]
       for (const m of d.assigneeMembers || []) e.people.set(m.id, m)
       if (e.mode === 'assign') void loadMembers(e, '')
@@ -84,7 +84,11 @@ export function makeActions({ request, rerender, project, projectLabels, notify,
     if (!still(e) || !valid(e)) return
     const target = e.mode === 'create' ? { projectId: e.projectId } : base(e)
     const name = `issue.${e.mode}`
-    const payload = e.mode === 'comment' ? { ...target, body: e.body } : e.mode === 'close' || e.mode === 'reopen' ? { ...target, confirmed: true } : e.mode === 'assign' ? { ...target, assigneeIds: [...e.memberIds] } : e.mode === 'labels' ? { ...target, labels: [...e.labelIds] } : { ...target, title:e.title, description:e.description, ...(e.mode==='create'?{labels:[...e.labelIds], assigneeIds:[...e.memberIds]}:{}) }
+    const payload = e.mode === 'comment' ? { ...target, body: e.body }
+      : e.mode === 'close' || e.mode === 'reopen' ? { ...target, confirmed: true }
+      : e.mode === 'assign' ? { ...target, assigneeIds: [...e.memberIds] }
+      : e.mode === 'labels' ? { ...target, projectName: e.projectName, initialLabels: e.initialLabels, labels: [...e.labelIds] }
+      : { ...target, title:e.title, description:e.description, ...(e.mode==='create'?{labels:[...e.labelIds], assigneeIds:[...e.memberIds]}:{}) }
     e.busy = true; e.error = ''; rerender()
     try {
       if (e.mode === 'close' || e.mode === 'reopen') {

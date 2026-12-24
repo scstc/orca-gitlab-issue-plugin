@@ -192,3 +192,44 @@ test('state-change preparation restores permissions after worker idle reap witho
   assert.deepEqual(await client.close({projectId:7,iid:12,confirmed:true}),{ok:true}); assert.equal(writes,1)
   assert.deepEqual(await client.prepareStateChange(input),{iid:12,title:raw.title,state:'closed'}); assert.equal(writes,1)
 })
+
+test('editing labels works after separate worker reaps before opening and saving, without trusting the panel or replaying a write', async () => {
+  const ref = { projectId: 7, projectName: 'demo/test', iid: 12 }
+  const save = { ...ref, initialLabels: ['bug'], labels: ['feature'] }
+  const writes: unknown[] = []
+  const reads: string[] = []
+  let issue = { ...raw, labels: ['bug'] }
+  const fresh = () => makeClient(async (path: string) => {
+    reads.push(path)
+    if (path.startsWith('projects?')) return [{ id: 7, path_with_namespace: 'demo/test' }]
+    if (path.startsWith('projects/7/issues?') && path.includes('iids%5B%5D=12')) return [issue]
+    if (path === 'projects/7/issues/12') return issue
+    if (path.startsWith('projects/7/labels?')) return [{ name: 'feature' }, { name: 'bug' }]
+    throw new Error('Unexpected GET')
+  }, async (method: string, path: string, body: unknown) => {
+    writes.push({ method, path, body })
+    return { ...issue, labels: ['feature'] }
+  })
+  const first = fresh()
+  await assert.rejects(first.detail({ projectId: 7, iid: 12 }), /Invalid filter/)
+  await assert.rejects(first.detail({ ...ref, iid: '12' }))
+  await assert.rejects(first.detail({ ...ref, endpoint: 'other' }))
+  assert.equal(reads.length, 0)
+  assert.deepEqual((await first.detail(ref)).labels, ['bug'])
+  assert.equal(reads.length, 3)
+  await first.detail(ref)
+  assert.equal(reads.length, 4)
+  await assert.rejects(first.detail({ ...ref, projectName: 'other/test' }), /permission/)
+  assert.equal(writes.length, 0)
+  const second = fresh()
+  await second.setLabels(save)
+  assert.deepEqual(writes, [{ method: 'PUT', path: 'projects/7/issues/12', body: { add_labels: 'feature', remove_labels: 'bug' } }])
+  await assert.rejects(fresh().setLabels({ ...save, labels: ['invented'] }), /loaded project labels/)
+  await assert.rejects(fresh().setLabels({ ...save, projectId: 8 }), /permission/)
+  await assert.rejects(fresh().setLabels({ ...save, initialLabels: 'bug' }))
+  issue = { ...issue, labels: ['bug', 'new from colleague'] }
+  await assert.rejects(second.setLabels(save), /Labels changed/)
+  issue = { ...issue, project_id: 8 }
+  await assert.rejects(fresh().detail(ref), /not in the loaded project/)
+  assert.equal(writes.length, 1)
+})

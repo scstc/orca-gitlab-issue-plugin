@@ -118,7 +118,7 @@ const displayIssue = i => ({
 
 export function makeClient(get = readJson, write = get === readJson ? writeJson : async () => { throw new Error('Mock transport does not allow writes.') }) {
   // Only projects returned by the authenticated membership listing can be queried.
-  const projects = new Set()
+  const projects = new Map()
   const knownIssues = new Map(), knownMembers = new Map(), knownLabels = new Map(), pending = new Set()
   const key = (projectId, iid) => `${projectId}:${iid}`
   const remember = (projectId, issue) => { if (issue.project_id === projectId && positiveInt(issue.iid)) knownIssues.set(key(projectId, issue.iid), { state: issue.state, labels: Array.isArray(issue.labels) ? issue.labels : [], assigneeIds: people(issue).map(p => p.id), editable: (issue.description == null || typeof issue.description === 'string' && issue.description.length <= TEXT_LIMIT) && typeof issue.title === 'string' && issue.title.length <= 255 }) }
@@ -150,7 +150,7 @@ export function makeClient(get = readJson, write = get === readJson ? writeJson 
       const q = projectQuery(input)
       const rows = arr(await get(`projects?${params({ membership: true, simple: true, order_by: 'path', sort: 'asc', per_page: PAGE_SIZE, page: q.page, search: q.search })}`, signal))
       const items = rows.filter(p => positiveInt(p.id) && typeof p.path_with_namespace === 'string').map(p => ({ id: p.id, name: short(p.path_with_namespace) }))
-      items.forEach(p => projects.add(p.id))
+      items.forEach(p => projects.set(p.id, p.name))
       return { items, nextPage: rows.length === PAGE_SIZE && q.page < MAX_PAGE ? q.page + 1 : null }
     },
     async labels(input, signal) {
@@ -198,7 +198,14 @@ export function makeClient(get = readJson, write = get === readJson ? writeJson 
       return { items, nextPage: rows.length === PAGE_SIZE && input.page < MAX_PAGE ? input.page+1 : null }
     },
     async detail(input, signal) {
-      const { path } = target(input, [])
+      if (!strictRecord(input, ['projectId', 'iid', 'projectName']) || !positiveInt(input.projectId) || !positiveInt(input.iid)) fail()
+      // The HTML panel can outlive the worker. Restore membership and the exact IID
+      // within this request, including when the user clicks Retry on an old row.
+      if (input.projectName !== undefined &&
+          (projects.get(input.projectId) !== input.projectName || !knownIssues.has(key(input.projectId, input.iid)))) {
+        await this.prepareStateChange(input, signal)
+      }
+      const { path } = target(input, ['projectName'])
       const r = issueResult(await get(path, signal), input.projectId, input.iid); remember(input.projectId, r)
       const description = typeof r.description === 'string' ? r.description : ''
       return { ...displayIssue(r), description: short(description, TEXT_LIMIT), descriptionTruncated: description.length > TEXT_LIMIT, labelsTruncated: Array.isArray(r.labels) && r.labels.length > 100, assigneesTruncated: people(r).length > 20, createdAt: short(r.created_at, 64) }
@@ -257,7 +264,23 @@ export function makeClient(get = readJson, write = get === readJson ? writeJson 
       remember(input.projectId, r); return { ok: true }
     },
     async setLabels(input, signal) {
-      const { path, known } = target(input, ['labels']); validateLabels(input.projectId, input.labels, known.labels)
+      if (!strictRecord(input, ['projectId', 'iid', 'projectName', 'labels', 'initialLabels'])) fail()
+      if (input.projectName !== undefined || input.initialLabels !== undefined) {
+        const { projectId, projectName, iid, initialLabels, labels } = input
+        if (!validText(projectName, 512) || !projectName ||
+            ![initialLabels, labels].every(list => Array.isArray(list) && list.length <= 100 &&
+              new Set(list).size === list.length && list.every(name => validText(name, 255) && name))) fail()
+        // A fresh read must not turn a stale selection into removal of someone else's labels.
+        await this.detail({ projectId, projectName, iid }, signal)
+        if (!knownLabels.has(projectId) && labels.some(name => !initialLabels.includes(name))) {
+          await this.labels({ projectId }, signal)
+        }
+      }
+      const { path, known } = target(input, ['labels', 'projectName', 'initialLabels'])
+      if (input.initialLabels && !sameIds(known.labels, input.initialLabels)) {
+        inputError('Labels changed in GitLab. Reopen the label editor before saving.')
+      }
+      validateLabels(input.projectId, input.labels, known.labels)
       if (known.labels.length > 100) inputError('Too many current labels; edit in GitLab.')
       const add = input.labels.filter(l => !known.labels.includes(l)), remove = known.labels.filter(l => !input.labels.includes(l))
       if ([...add, ...remove].some(l => !validText(l, 255) || !l || l.includes(','))) inputError('Labels containing commas or unsupported text must be edited in GitLab.')

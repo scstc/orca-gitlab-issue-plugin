@@ -30,10 +30,19 @@ window.orca = {plugin:{request:async(name,input)=>{
   }
   if(name==='labels.list') { if(window.labelFail) throw Error('GitLab login or project permission is missing.'); return {items:[{name:'bug',color:'#b91c1c'},{name:'priority::high',color:'#fbbf24'},{name:long,color:'#2354b8'},{name:'enhancement',color:'#16a34a'}],truncated:false}; }
   if(name==='members.list'){if(window.memberFail)throw Error('GitLab login or project permission is missing.'); const result=members.filter(m=>[m.name,m.username].some(x=>x.toLowerCase().includes(input.search.toLowerCase())));return {items:input.page===1?result.slice(0,2):result.slice(2),nextPage:input.page===1&&result.length>2?2:null};}
-  if(name==='issue.detail')return rows.find(i=>i.iid===input.iid);
+  if(name==='issue.detail'){
+    if(window.detailFail)throw Error('GitLab request timed out or the network is unavailable.');
+    if(window.workerReaped && input.projectName!=='demo/example')throw Error('Invalid filter or project selection.');
+    window.workerReaped=false;
+    return rows.find(i=>i.iid===input.iid);
+  }
   if(name==='issue.prepareStateChange'){window.workerReaped=false;const row=rows.find(i=>i.iid===input.iid);return {iid:row.iid,title:window.changedTitle?'Changed remotely':row.title,state:row.state};}
   if(name==='issue.notes')return {items:[{id:input.page,body:input.page===1?'Fixture comment <img src=x onerror=window.executed=true>':'Second comment',author:'Fixture user',createdAt:'2026-11-24T08:00:00Z'}],nextPage:input.page===1?2:null};
   if(['issue.comment','issue.close','issue.reopen','issue.assign','issue.labels','issue.edit','issue.create'].includes(name)){
+    if(name==='issue.labels' && input.projectName==='demo/example' && Array.isArray(input.initialLabels)){
+      if(window.labelConflict)throw Error('Labels changed in GitLab. Reopen the label editor before saving.');
+      window.workerReaped=false;
+    }
     if(window.workerReaped)throw Error('Invalid filter or project selection.');
     window.writes.push({name,input}); await new Promise(r=>setTimeout(r,250)); if(window.writeFail)throw Error('GitLab login or project permission is missing.');
     const row=rows.find(i=>i.iid===input.iid);
@@ -94,7 +103,7 @@ def exercise_planning(page, theme, width):
     assert page.evaluate('writes.length') == 0
     assert page.evaluate('calls.length') == before + 2
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
-    page.screenshot(path=str(OUT / f'26.4.3.1-fixture-schedule-{theme}-{width}.png'),full_page=True)
+    page.screenshot(path=str(OUT / f'26.4.3.2-fixture-schedule-{theme}-{width}.png'),full_page=True)
     view.select_option('milestone')
     expect(groups.first).to_contain_text('Release 2.4')
     expect(groups.last).to_contain_text('No milestone')
@@ -106,7 +115,7 @@ def exercise_planning(page, theme, width):
     expect(groups.first).to_have_attribute('aria-expanded', 'false')
     expect(groups).to_have_count(2)
     expect(groups.first.locator('.group-count')).to_have_text('2')
-    page.screenshot(path=str(OUT / f'26.4.3.1-fixture-milestones-{theme}-{width}.png'),full_page=True)
+    page.screenshot(path=str(OUT / f'26.4.3.2-fixture-milestones-{theme}-{width}.png'),full_page=True)
     page.get_by_role('button', name='Open', exact=True).click()
     view.select_option('list')
     sort.select_option('oldest')
@@ -140,7 +149,7 @@ def exercise_actions(page, theme, width):
         expect(editor).to_be_visible()
     def capture(name):
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), f'{name} overflow'
-        page.screenshot(path=str(OUT / f'26.4.3.1-fixture-{name}-{theme}-{width}.png'), full_page=True)
+        page.screenshot(path=str(OUT / f'26.4.3.2-fixture-{name}-{theme}-{width}.png'), full_page=True)
     def saved(message):
         expect(editor).to_have_count(0)
         expect(page.locator('#action-note')).to_contain_text(message)
@@ -191,12 +200,24 @@ def exercise_actions(page, theme, width):
     editor.get_by_role('textbox',name='Title',exact=True).fill('Updated fixture issue title')
     editor.get_by_role('textbox',name='Description',exact=True).fill('New description, safely rendered.')
     capture('edit');editor.get_by_role('button',name='Save changes').click();saved('Issue updated');expect(page.locator('.issue').first).to_contain_text('Updated fixture issue title')
+    page.evaluate('window.workerReaped=true;window.detailFail=true')
     action('Edit labels')
+    expect(editor.locator('.action-error')).to_contain_text('timed out')
+    page.evaluate('window.detailFail=false')
+    editor.get_by_role('button',name='Retry').click()
     expect(editor.get_by_role('button',name='Save labels')).to_be_disabled()
     editor.get_by_role('button',name='Remove bug').click()
     editor.get_by_role('searchbox',name='Search project labels').fill('enhancement')
     editor.locator('.picker-option').filter(has_text='enhancement').get_by_role('checkbox').check()
-    capture('labels');editor.get_by_role('button',name='Save labels').click();saved('Labels saved');expect(page.locator('.issue').first).to_contain_text('enhancement')
+    capture('labels')
+    page.evaluate('window.workerReaped=true;window.labelConflict=true')
+    editor.get_by_role('button',name='Save labels').click()
+    expect(editor.locator('.action-error')).to_contain_text('Labels changed in GitLab')
+    expect(editor.get_by_role('button',name='Remove enhancement')).to_be_visible()
+    assert not page.evaluate("writes.some(w=>w.name==='issue.labels')")
+    page.evaluate('window.labelConflict=false')
+    editor.get_by_role('button',name='Save labels').click();saved('Labels saved');expect(page.locator('.issue').first).to_contain_text('enhancement')
+    assert page.evaluate("writes.find(w=>w.name==='issue.labels').input.initialLabels.includes('bug')")
     action('Close issue');expect(editor).to_contain_text('Confirm closing issue #28')
     capture('close');editor.get_by_role('button',name='Cancel',exact=True).click();assert not page.evaluate("writes.some(w=>w.name==='issue.close')")
     action('Close issue');page.evaluate('window.changedTitle=true');editor.get_by_role('button',name='Confirm close').click();expect(editor.locator('.action-error')).to_contain_text('Issue changed since it was listed');assert not page.evaluate("writes.some(w=>w.name==='issue.close')")
@@ -249,7 +270,7 @@ with sync_playwright() as p:
         first_y = page.locator('.issue').first.bounding_box()['y']
         assert first_y < 230, f'controls too tall: {first_y}'
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'horizontal overflow'
-        page.screenshot(path=str(OUT / f'26.4.3.1-fixture-{theme}-{width}.png'), full_page=True)
+        page.screenshot(path=str(OUT / f'26.4.3.2-fixture-{theme}-{width}.png'), full_page=True)
         exercise_planning(page, theme, width)
         page.locator('#search').focus()
         assert page.locator('#issue-search-form').evaluate("el=>getComputedStyle(el).outlineStyle==='solid'")
@@ -262,7 +283,7 @@ with sync_playwright() as p:
             expect(title).to_contain_text('extended cross-team')
             assert title.evaluate("el=>el.scrollHeight>el.clientHeight && getComputedStyle(el).webkitLineClamp==='3'")
             assert 'validation requirements' in title.get_attribute('title')
-            page.screenshot(path=str(OUT / f'26.4.3.1-fixture-long-title-{theme}-250.png'), full_page=True)
+            page.screenshot(path=str(OUT / f'26.4.3.2-fixture-long-title-{theme}-250.png'), full_page=True)
             page.evaluate('window.longTitle=false')
             page.locator('#refresh').click()
             expect(title).not_to_contain_text('extended cross-team')
@@ -285,7 +306,7 @@ with sync_playwright() as p:
         expect(page.locator('.issue')).to_have_count(3)
         expect(page.get_by_text('No labels')).to_be_visible()
         if width==320:
-            page.screenshot(path=str(OUT / f'26.4.3.1-fixture-all-{theme}-320.png'), full_page=True)
+            page.screenshot(path=str(OUT / f'26.4.3.2-fixture-all-{theme}-320.png'), full_page=True)
         page.get_by_role('button',name='Closed',exact=True).click()
         expect(page.locator('.issue')).to_have_count(1)
         page.get_by_role('button',name='All',exact=True).click()
@@ -310,7 +331,7 @@ with sync_playwright() as p:
         page.locator('#label').select_option('bug')
         expect(page.locator('#filter-count')).to_have_text('2')
         if width == 320:
-            page.screenshot(path=str(OUT / f'26.4.3.1-fixture-filters-{theme}-320.png'), full_page=True)
+            page.screenshot(path=str(OUT / f'26.4.3.2-fixture-filters-{theme}-320.png'), full_page=True)
         page.locator('#filter-toggle').click()
         expect(page.locator('#active-filters')).to_contain_text('Assigned to me')
         expect(page.locator('#active-filters')).to_contain_text('bug')
@@ -344,7 +365,7 @@ with sync_playwright() as p:
         expect(page.locator('#label-warning')).to_be_hidden()
         expect(page.locator('.issue')).to_have_count(0)
         if width == 320:
-            page.screenshot(path=str(OUT / f'26.4.3.1-fixture-error-{theme}-320.png'), full_page=True)
+            page.screenshot(path=str(OUT / f'26.4.3.2-fixture-error-{theme}-320.png'), full_page=True)
         assert not errors, errors
         print(f'PASS: {theme} {width}px, first row y={first_y:.0f}, planning, grouping, sorting, quick actions, labels, project search, filters, pagination, IID search, open URL, errors, no overflow')
         page.close()

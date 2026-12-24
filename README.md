@@ -1,16 +1,22 @@
-# GitLab Issues + Labels · 26.4.3.1
+# GitLab Issues + Labels · 26.4.3.2
 
 独立的 Orca 插件，非 Orca 官方插件。本地安装标识为 `local.simple-gitlab-issues`。面向使用公司 GitLab 的 Windows 用户，无需安装 npm 依赖。
 
 26.4.3.1 增加排期和里程碑视图、截止日期和未指派筛选、负责人和里程碑搜索、排序、任务进度与快捷操作。沿用现有 GitLab 查询接口、写入范围和 Orca 权限。
 
-本版分支为 `26.4.3`，发布包为 `gitlab-issues-labels-26.4.3.1.zip`。Orca 清单要求 SemVer，显示为 `26.4.3+1`。最后一位是构建号，不参与 SemVer 的版本排序。
+26.4.3.2 修复后台进程被回收后打开标签、详情、编辑和指派时出现的项目校验错误。保存标签前会重新读取 Issue，发现标签已变动时停止保存，保留当前选择供核对。请关闭编辑器并重新打开，按最新标签重新选择。
+
+本版分支为 `26.4.3`，发布包为 `gitlab-issues-labels-26.4.3.2.zip`。Orca 清单要求 SemVer，显示为 `26.4.3+2`。最后一位是构建号，不参与 SemVer 的版本排序。
 
 0.2.1：关闭/重开前重新只读校验项目 membership、Issue IID、标题和状态，恢复 Orca 空闲回收 worker 后丢失的内存校验记录；目标变化时停止，请求用户刷新确认，目标已达状态时不重复写入。未扩大权限或写入范围。
 
 0.2.2：优化界面，包括主题自适应顶部、分段控件、连续列表、状态徽标、圆角标签、SVG 操作图标与详情/表单层次；保留 0.2.1 的关闭/重开修复和全部功能、权限及 GitLab 接入。
 
 ## 安装
+
+Git 安装可在 Orca 的 Settings → Plugins → Add plugin → From a Git URL 中粘贴 `https://github.com/scstc/orca-gitlab-issue-plugin`，检查发布者 `scstc`、解析出的提交和权限后确认。Git 安装与本地文件夹安装共用下方的 glab 环境要求。
+
+插件面板本身不检查新版本。可在 [GitHub Releases](https://github.com/scstc/orca-gitlab-issue-plugin/releases) 查看发布记录。四段发布号不属于 Orca 自动选择的三段版本标签，直接安装仓库时可能固定到当时的提交。固定到提交的安装执行 `orca plugin update` 不会跟随分支。更新时可在 From a Git URL 中粘贴目标版本的 Release 页面地址，核对版本和提交后安装。
 
 1. 解压发布 ZIP，选择**直接包含 `orca-plugin.json` 的 `orca-gitlab-issue-plugin` 文件夹**（不是 ZIP、外层 Downloads 目录或 `src` 文件夹）。
 2. Orca 最低兼容版本 **1.4.247**（本包在 **1.4.279** 实机 CLI 验证；未在所有中间旧版本运行）。若版本过低，先升级 Orca。

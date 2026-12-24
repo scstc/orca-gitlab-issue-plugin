@@ -11,6 +11,8 @@ let projectAbort, issueAbort, labelAbort
 const request = (name, input, signal) => orca.plugin.request(name, input, { signal, timeoutMs: 65000 })
 const message = error => {
   const text = String(error?.message || '')
+  const conflict = 'Labels changed in GitLab. Reopen the label editor before saving.'
+  if (text.includes(conflict)) return conflict
   // Worker only emits sanitized errors, but host errors may carry details; allow known messages only.
   const match = text.match(/(?:GitLab (?:login or project permission is missing|request timed out or the network is unavailable|request failed\. Check your existing glab login and network|returned an unexpected response|did not confirm the requested state)|Project is unavailable or you do not have permission|glab was not found in a local installation or PATH|Invalid filter or project selection|Issue is not in the loaded project\. Refresh first|Issue changed since it was listed\. Cancel and refresh before confirming|Select only loaded project (?:members|labels)|Enter a nonblank comment without slash commands|Enter a valid title and description; slash commands are not allowed|Confirm an open issue before closing it|Confirm a closed issue before reopening it|An operation is already in progress for this issue|Labels containing commas(?: or unsupported text)? must be edited in GitLab|Too many current (?:labels|assignees); edit in GitLab|Existing title or description exceeds editor limits; edit in GitLab)\./i)
   return match?.[0] || 'Request failed. Check glab login, network and plugin permissions, then refresh.'
