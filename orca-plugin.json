@@ -1,0 +1,29 @@
+{
+  "manifestVersion": 2,
+  "id": "simple-gitlab-issues",
+  "name": "GitLab Issues + Labels",
+  "version": "0.2.2",
+  "description": "GitLab issue explorer and explicit issue management, powered by each user's local glab login.",
+  "engines": {
+    "orca": ">=1.4.247"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.mjs",
+  "contributes": {
+    "panels": [
+      {
+        "id": "simple-gitlab-issues",
+        "title": "GitLab Issues + Labels",
+        "icon": "flag",
+        "entry": "src/panel.html",
+        "ui": "html"
+      }
+    ]
+  },
+  "capabilities": [
+    {
+      "kind": "workspace:read"
+    }
+  ]
+}

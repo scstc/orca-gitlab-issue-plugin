@@ -1,0 +1,76 @@
+# GitLab Issues + Labels · v0.2.2
+
+独立的 Orca 本地插件，非 Orca 官方插件。插件标识 `local.simple-gitlab-issues`。面向使用公司 GitLab 的 Windows 用户，无需安装 npm 依赖。
+
+0.2.1：关闭/重开前重新只读校验项目 membership、Issue IID、标题和状态，恢复 Orca 空闲回收 worker 后丢失的内存校验记录；目标变化时停止，请求用户刷新确认，目标已达状态时不重复写入。未扩大权限或写入范围。
+
+0.2.2：优化界面，包括主题自适应顶部、分段控件、连续列表、状态徽标、圆角标签、SVG 操作图标与详情/表单层次；保留 0.2.1 的关闭/重开修复和全部功能、权限及 GitLab 接入。
+
+## 安装
+
+1. 解压发布 ZIP，选择**直接包含 `orca-plugin.json` 的 `orca-gitlab-issue-plugin` 文件夹**（不是 ZIP、外层 Downloads 目录或 `src` 文件夹）。
+2. Orca 最低兼容版本 **1.4.247**（本包在 **1.4.279** 实机 CLI 验证；未在所有中间旧版本运行）。若版本过低，先升级 Orca。
+3. 每位用户在自己的 Windows 上安装 GitLab CLI `glab.exe`（已实测 1.131.0），使用自己的账户和有相应项目权限的 glab 登录；不使用其他人的凭据。
+4. 在 PowerShell 中验证插件和现有登录：
+
+```powershell
+orca --version
+glab --version
+Get-Command glab
+$env:GITLAB_HOST = '223.112.233.194:8888'
+glab api --method GET 'projects?membership=true&simple=true&per_page=1' --silent
+orca plugin validate . --json
+orca plugin inspect . --json
+```
+
+其中 `.` 为解压后包含 manifest 的目录。在 Orca Settings → Plugins → Local folder 选该目录，审阅 **trusted-worker** 权限后由本人确认安装/启用。已有旧版时，由本人先确认新版允许的写操作，再执行安装/更新；不要复用旧的批准 fingerprint。安装命令为 `orca plugin install . --json`，按照 Orca 实际返回的批准提示操作。启用后从右侧栏打开 GitLab Issues + Labels，或 `orca plugin open local.simple-gitlab-issues --panel simple-gitlab-issues`。
+
+### glab 登录说明
+
+插件仅使用固定公司 GitLab：`http://223.112.233.194:8888`。每位用户使用现有个人 glab 登录，首次登录可查 `glab auth login --help` 并通过其交互式登录；1.131.0 支持 `glab auth login --hostname 223.112.233.194 --api-host 223.112.233.194:8888 --api-protocol http` 作为自建带端口实例的配置示例，登录后用上述 GET 验证。不同版本 CLI 登录行为可能差异；不要将 token 传给插件、同事或聊天工具，不要使用 `--show-token`。需要读取项目和 Issue 的 API 权限；如果要进行 Issue 操作，个人 glab 登录须有相应的写权限，GitLab 服务端最终判定。
+
+插件优先从本机 Program Files / Local AppData 常见安装目录查找 `glab.exe`，其次检查 Windows 已配置 PATH 的本地绝对目录；解析到实际文件后只执行绝对路径，拒绝相对路径、UNC 路径及非 `glab.exe`，不接受面板提供的二进制、命令或环境变量。不需要将 glab 安装在另一台机器的相同路径。若提示找不到 glab，正常安装 GitLab CLI 或检查 PATH，重启 Orca 后重试。已有凭据由 glab 自身处理。插件不读取、复制、存储或输出 token，不接入 Orca 内置 GitLab 账户。
+
+### Local folder 提示「orca-plugin.json 无效」
+
+在解压后的插件目录运行 `orca --version` 和 `orca plugin validate . --json`，保存错误中的 `code` / `errors`（无需提供认证信息），并核对 `orca-plugin.json` 在文件夹根部、文件名没有 `.txt` 后缀。现版清单为 UTF-8 无 BOM、manifestVersion 2、pluginApi 1、由本地来源推导 publisher，路径均相对。官方 format 2 需 Orca ≥1.4.245，省略 publisher 与 HTML panel UI 字段需 ≥1.4.246，worker 的 `workspace.list` API 1.3 需 ≥1.4.247，故将旧版过严的 ≥1.4.279 降至 ≥1.4.247。未知同事 Orca 版本和错误详情，无法断言原故障仅由版本引起；此包已在当前版本对解压后的副本验证。
+
+## 使用
+
+- 顶部 Issues、New、刷新；项目下拉支持按当前工作区唯一项目名称匹配（需核对），点击项目行右侧放大镜展开项目搜索和分页。SDK 无 Git remote，无法保证同名匹配一定正确。
+- Open / Closed / All；Filters 展开 Assigned to me 和 Label；活动条件显示为可移除的标签。搜索标题、编号（`#IID` 精确）或标签名。点击标签即筛选。
+- 连续 Issue 行展示编号、标题、状态、标签原色圆点及淡色背景、时间和负责人。标题长至三行、标签单行截断，完整内容可通过 tooltip 或详情查看。标题点击经 Orca 外部浏览器权限打开 GitLab URL。
+- 行尾 `···` 打开管理菜单：Issue details（标题、原始 Markdown 文本、标签、负责人、创建/更新时间、截止日期、里程碑及分页评论历史）；Comment（明确输入并发送）；Assign（姓名/用户名搜索、成员分页、多选/解除后保存）；Edit title & description；Edit labels；Close / Reopen（目标 Issue 明示，另需点击确认）。
+- New 新建 Issue，标题必填，描述、现有项目标签和成员可选。界面单次只展开一个操作，取消或提交后恢复列表控制。提交进行中禁用重复操作；失败保留输入/选择，不会自动重试；响应成功后刷新当前筛选列表。请求超时或结果不确定时，先检查 GitLab 再手动重试。GitLab Free 可能只接受一名负责人，若响应和期望不同会提示；服务端权限决定能否编辑。截止日期与里程碑目前**仅在详情查看**，尚未确认目标环境写入权限且示例项目无活动里程碑，未开放编辑。
+
+## 数据与权限（请在批准新版前阅读）
+
+Orca 插件 SDK 不提供内置 GitLab 连接/Issue API，也不允许 HTML panel 直接联网。插件通过受支持的 `orca.plugin.request` 与已有 **trusted-worker** 通信。此执行级别是拥有本机用户账户访问权限的独立 Node 进程，而非由 Orca 强制限制 HTTP GET 的沙箱。额外的 Orca 能力仍仅为 `workspace:read`（尝试在本地上下文匹配项目）。没有 `terminal:send`、storage、secrets 或 Orca 工作区写能力。
+
+与 0.1.0 的只读版本不同，**0.2.0 经用户明确提交可写入下列 Issue 操作**。各动作独立校验，只有以下 API 范围：
+
+| 方法与路径 | 用途 / 唯一允许的写入字段 |
+| --- | --- |
+| GET `projects` | membership 项目搜索分页 |
+| GET `projects/{id}/labels` | 项目及继承标签元数据 |
+| GET `projects/{id}/members/all` | 可见有效成员姓名/用户名查询分页 |
+| GET `projects/{id}/issues` | 列表、范围、状态、翻页 |
+| GET `projects/{id}/issues/{iid}` | 已读取的同项目 Issue 详情 |
+| GET `projects/{id}/issues/{iid}/notes` | 评论历史分页 |
+| POST `projects/{id}/issues/{iid}/notes` | 仅 `body`（评论） |
+| POST `projects/{id}/issues` | 仅 `title`, `description`，可选 `labels`, `assignee_ids` |
+| PUT `projects/{id}/issues/{iid}` | 每次独立操作：`state_event=close/reopen` 或 `assignee_ids` 或 `title,description` 或 `add_labels,remove_labels` |
+
+不支持 Issue 删除、批量操作、任意端点/方法/字段、GitLab 管理员操作或自动发布。项目必须来自该 worker 已返回的 membership 列表，Issue 必须由同项目读取返回且 `project_id` 匹配；新增成员/标签必须来自同项目已加载的有效记录（可保留当前已有的人/标签）。ID、文本长度、状态及数组数量严格验证。评论/描述拒绝以 `/` 开头的行（包括前置空白），因为 GitLab Quick Actions 可间接修改其它字段。含逗号或无法安全表示的特殊标签不能改变，以免被 GitLab 解析成多个标签或意外移除；其余标签采用增删差量保留其他当前标签。
+
+执行 `glab api` 使用 `shell:false`，固定 host、固定 HTTP method/path 和固定 JSON 字段。写入 payload 通过 `--input -` 的 stdin 传递，不进入 argv 或日志。进程有超时和输出限制；只转发 UI 必要字段，不打印 API 内容或 CLI stderr，不持久化草稿、项目或业务数据。真实 Markdown/HTML 一律以 textContent 纯文本呈现，不执行其中的脚本/HTML。HTTP 是公司 GitLab 当前配置，插件并未转换或绕过认证。
+
+限制：列表 30 条/页，筛选每次扫描至多 5 源页；可继续加载。标签元数据 2,000 项上限，成员 30 条/页，评论 20 条/页，最多 100 标签及 20 个负责人可编辑，标题 255 字符，评论和编辑描述各 10,000 字符，读取评论每条预览 4,096 字符。对于超过编辑限制的原数据，禁止覆盖，使用 GitLab 原界面完整编辑。
+
+## 验证和版本凭据
+
+- 0.2.0 UI 在真实 Chromium 的浅/暗主题、250/320/400px 全部通过浏览及交互测试，截图均为明确标注的合成夹具；旧版到新版顶部默认空间约减少 55%。所有写入（评论、关闭/重开、新建、编辑、人员/标签分配）仅用模拟/桩传输测试，**没有对真实 GitLab 执行任何写操作**。
+- 使用本机现有 glab 登录验证真实只读列表、标签、成员、详情、评论读取。未用真实用户项目测试任何写入，不声称真实环境写权限已经验证。
+- 0.2.2 改版在相同的 6 种主题/宽度及 2 种完整管理场景通过 Chromium 回归，未改变后端权限、API 或数据逻辑。此包发布准备阶段未安装或启用 0.2.2；原生 Orca 内嵌面板、主题注入及实际 API 写权限仍待验证。
+
+官方参考：[Orca plugin manifest](https://github.com/stablyai/orca/blob/main/docs/reference/plugin-manifest.md)、[Orca Host API](https://github.com/stablyai/orca/blob/main/docs/reference/plugin-host-api.md)、[GitLab Issues API](https://docs.gitlab.com/api/issues/)、[Project members API](https://docs.gitlab.com/api/project_members/)、[Notes API](https://docs.gitlab.com/api/notes/)、[Quick Actions](https://docs.gitlab.com/user/project/quick_actions/)。
