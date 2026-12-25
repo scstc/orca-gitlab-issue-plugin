@@ -1,3 +1,9 @@
+# 26.4.3.7 verification record — 2026-12-25
+
+- Package `.orca/release/gitlab-issues-labels-26.4.3.7.zip`, manifest `26.4.3+7`, SHA-256 `6151b988a74ea57594043c7a1a60ce79d457a988e549f46ba8094814baf9eb92`. The extracted files passed Orca validation, inspection and checks. TypeScript and all 20 worker tests passed without skips.
+- Chromium exercised the combined project field with synthetic data in light and dark themes at 250, 320, 400 and 1037 px. Checks covered mouse selection, keyboard navigation, cancellation, clearing the selection, pagination, Chinese composition events, stale responses and keeping Issue search separate. Both management scenarios passed.
+- The installed local plugin was running. Its manifest and panel files matched the tested files. UI interactions were verified in Chromium, without native Orca or macOS interaction tests or live GitLab writes.
+
 # 26.4.3.6 verification record — 2026-12-25
 
 - Package `.orca/release/gitlab-issues-labels-26.4.3.6.zip`, manifest `26.4.3+6`, SHA-256 `c8e3d74cf6ef9e925db0ff48d49dcff07d004ac3dea6e7ec0fa0dddc1137465c`. Orca validated, inspected and checked the extracted files. TypeScript and all 20 worker tests passed without skips.

@@ -2,7 +2,7 @@ import { MAC_GLAB_MISSING, RELEASES_URL, isNewerRelease, releaseVersion, labelCo
 import { makeActions, icon } from './actions.mjs'
 
 const $ = id => document.getElementById(id)
-const els = Object.fromEntries(['refresh','new-issue','new-editor','action-note','project-form','project-search','project','project-note','project-more','filter-toggle','filter-options','filter-count','active-filters','mine','unassigned','due','view','sort','issue-search-form','search','label','label-warning','count','status','issues','more','open-note'].map(id => [id, $(id)]))
+const els = Object.fromEntries(['refresh','new-issue','new-editor','action-note','project-picker','project-toggle','project-search','project-popup','project-results','project','project-note','project-more','filter-toggle','filter-options','filter-count','active-filters','mine','unassigned','due','view','sort','issue-search-form','search','label','label-warning','count','status','issues','more','open-note'].map(id => [id, $(id)]))
 const collapsed = new Set()
 const periods = new Map([...Array.from(els.due.options).slice(1).map(o => [o.value, o.text]), ['closed', 'Closed']])
 const state = { projects: [], selectedProject: null, get projectId() { return this.selectedProject?.id ?? null }, projectPage: null, projectSearch: '', labels: new Map(), projectLabels: new Set(), issues: [], next: null, issueState: 'opened', search: '', label: '', linkStatus: '', projectLoading: false, issueLoading: false, issueError: '', labelWarning: '' }
@@ -72,21 +72,37 @@ function setupUpdates() {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) void checkUpdates(false) })
   void checkUpdates(false)
 }
+const projectSearch = els['project-search'], projectPopup = els['project-popup']
+let projectTimer, activeProject = -1
 function projectNote(text, kind = 'normal') {
-  const note = els['project-note']; note.textContent = text; note.dataset.kind = kind; note.hidden = !text
+  els['project-results'].textContent = text
+  const note = els['project-note']
+  note.textContent = text; note.dataset.kind = kind
+  note.hidden = !projectPopup.hidden || !text || kind === 'normal'
+}
+function highlightProject(index) {
+  els.project.children[activeProject]?.removeAttribute('data-active')
+  activeProject = index
+  const row = els.project.children[index]
+  if (!row) { projectSearch.removeAttribute('aria-activedescendant'); return }
+  row.toggleAttribute('data-active', true)
+  projectSearch.setAttribute('aria-activedescendant', row.id)
+  row.scrollIntoView({ block: 'nearest' })
 }
 function renderProjects() {
-  const selected = state.projectId
-  els.project.replaceChildren(option('', 'Choose a project'), ...state.projects.map(p => option(p.id, p.name)))
-  // Searching must never change which project owns the currently displayed issues.
-  if (selected && !state.projects.some(p => p.id === selected)) {
-    const current = option(selected, state.selectedProject.name)
-    current.hidden = true
-    els.project.append(current)
-  }
-  els.project.value = selected == null ? '' : String(selected)
-  els.project.disabled = state.projectLoading || Boolean(actions.active)
-  els.project.title = state.selectedProject?.name || 'Choose a project'
+  if (projectPopup.hidden) projectSearch.value = state.selectedProject?.name || ''
+  projectSearch.title = state.selectedProject?.name || 'Search projects'
+  highlightProject(-1)
+  els.project.replaceChildren(...state.projects.map(p => {
+    const row = node('div', '', p.name)
+    row.id = 'project-' + p.id
+    row.setAttribute('role', 'option')
+    row.setAttribute('aria-selected', String(p.id === state.projectId))
+    row.addEventListener('click', () => selectProject(p.id))
+    return row
+  }))
+  els.project.setAttribute('aria-busy', String(state.projectLoading))
+  $('project-clear').hidden = !state.projectId || Boolean(state.projectSearch) || state.projectLoading
   els['project-more'].hidden = !state.projectPage
   els['project-more'].disabled = state.projectLoading
 }
@@ -232,11 +248,13 @@ function renderIssues() {
   els.more.textContent = state.issueLoading ? 'Loading…' : state.next && !state.issues.length ? 'Continue searching' : 'Load more'
   const sharedError = renderLabelWarning()
   showStatus(state.issueError ? `${state.issueError}${sharedError ? ' Label colors unavailable.' : ''}` : (state.issueLoading ? 'Loading issues…' : !state.projectId ? 'Choose a GitLab project to view issues.' : !state.issues.length ? state.next ? 'No matching issues in the pages scanned so far. Continue searching.' : 'No issues match these filters.' : ''))
+  updateControls()
+}
+function updateControls() {
   const locked = Boolean(actions.active)
   els.refresh.disabled = state.projectLoading || state.issueLoading || locked
   els['new-issue'].disabled = !state.projectId || state.projectLoading || state.issueLoading || locked
-  els.project.disabled = state.projectLoading || locked
-  for (const control of document.querySelectorAll('.controls button,.controls input,.controls select')) if (control !== els.project && control !== els['project-more']) control.disabled = locked
+  for (const control of document.querySelectorAll('.controls button,.controls input,.controls select')) control.disabled = locked
   els.sort.disabled = els.view.disabled = locked
   els.due.disabled = locked || state.issueState === 'closed'
   els['project-more'].disabled = state.projectLoading || locked
@@ -287,32 +305,90 @@ async function loadIssues(append = false) {
   } catch (e) { if (run === issueRun) state.issueError = message(e) }
   finally { if (run === issueRun) { state.issueLoading = false; renderIssues() } }
 }
-let projectTimer
-const projectSearch = els['project-search']
+function openProjects(typing = false) {
+  if (!projectPopup.hidden || actions.active) return
+  disclosure(projectSearch, projectPopup, true)
+  els['project-note'].hidden = true
+  projectPopup.scrollTop = 0
+  if (typing) return
+  projectSearch.value = ''
+  projectSearch.focus()
+  if (state.projectSearch || !state.projects.length) void loadProjects('')
+  else projectNote(`${state.projects.length} project${state.projects.length === 1 ? '' : 's'} found`)
+}
+function closeProjects() {
+  if (projectPopup.hidden) return
+  clearTimeout(projectTimer)
+  ++projectRun; projectAbort?.abort()
+  state.projectLoading = false
+  disclosure(projectSearch, projectPopup, false)
+  projectNote('')
+  renderProjects()
+  updateControls()
+}
+function selectProject(id) {
+  if (state.projectLoading || actions.active) return
+  closeProjects()
+  void chooseProject(id)
+  projectSearch.focus()
+  projectSearch.select()
+}
 function searchProjects() {
   clearTimeout(projectTimer)
   void loadProjects(projectSearch.value.trim())
 }
 function scheduleProjectSearch(e) {
+  openProjects(true)
   clearTimeout(projectTimer)
-  if (e.isComposing) return
-  ++projectRun
-  projectAbort?.abort()
+  ++projectRun; projectAbort?.abort()
   state.projectLoading = true
-  state.projectPage = null
+  state.projects = []; state.projectPage = null
   projectNote('Searching projects…', 'loading')
   renderProjects()
+  if (e.isComposing) return
   if (projectSearch.value.trim()) projectTimer = setTimeout(searchProjects, 300)
   else searchProjects()
 }
+projectSearch.addEventListener('focus', () => projectSearch.select())
+projectSearch.addEventListener('click', () => openProjects())
 projectSearch.addEventListener('input', scheduleProjectSearch)
 projectSearch.addEventListener('compositionend', scheduleProjectSearch)
-els['project-form'].addEventListener('submit', e => { e.preventDefault(); searchProjects() })
+projectSearch.addEventListener('keydown', e => {
+  if (e.isComposing) return
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault(); openProjects()
+    const n = state.projects.length
+    if (n) highlightProject(e.key === 'ArrowDown' ? (activeProject + 1) % n : activeProject <= 0 ? n - 1 : activeProject - 1)
+  } else if (e.key === 'Enter') {
+    e.preventDefault()
+    if (projectPopup.hidden) openProjects()
+    else if (activeProject >= 0) selectProject(state.projects[activeProject].id)
+    else searchProjects()
+  }
+})
+$('project-clear').addEventListener('click', () => selectProject(null))
+els['project-picker'].addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || e.isComposing) return
+  e.preventDefault()
+  projectSearch.focus()
+  closeProjects()
+  projectSearch.select()
+})
+els['project-toggle'].addEventListener('click', () => projectPopup.hidden ? openProjects() : closeProjects())
+els['project-picker'].addEventListener('focusout', e => {
+  if (!els['project-picker'].contains(e.relatedTarget)) closeProjects()
+})
+projectPopup.addEventListener('mousedown', e => e.preventDefault())
+document.addEventListener('pointerdown', e => {
+  if (!els['project-picker'].contains(e.target)) closeProjects()
+})
 els['filter-toggle'].addEventListener('click', () => disclosure(els['filter-toggle'], els['filter-options'], els['filter-options'].hidden))
 els['filter-options'].addEventListener('keydown', e => { if (e.key === 'Escape') { disclosure(els['filter-toggle'], els['filter-options'], false); els['filter-toggle'].focus() } })
-els['project-more'].addEventListener('click', () => void loadProjects(state.projectSearch, state.projectPage))
-els.project.addEventListener('change', () => { projectNote(''); void chooseProject(Number(els.project.value) || null) })
-els.refresh.addEventListener('click', async () => { clearTimeout(projectTimer); await loadProjects(projectSearch.value.trim()); await chooseProject(state.projectId) })
+els['project-more'].addEventListener('click', () => {
+  projectSearch.focus()
+  void loadProjects(state.projectSearch, state.projectPage)
+})
+els.refresh.addEventListener('click', async () => { await loadProjects(''); await chooseProject(state.projectId) })
 els['new-issue'].addEventListener('click', () => actions.beginNew())
 document.querySelectorAll('[data-state]').forEach(btn => btn.addEventListener('click', () => {
   state.issueState = btn.dataset.state

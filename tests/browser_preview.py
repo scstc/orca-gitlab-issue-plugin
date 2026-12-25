@@ -93,34 +93,35 @@ def exercise_project_menu(browser, theme, width):
     page.route('http://fixture.local/**', route_asset)
     page.add_init_script('window.noMatch=true;'+FIXTURE.replace('%VERSION%',VERSION).replace('%THEME%',theme))
     page.goto('http://fixture.local/panel.html')
-    project = page.locator('#project')
-    rows = project.locator('option')
-    expect(rows).to_have_count(31)
-    expect(project).to_have_value('')
-    project.click()
-    # A transparent popup can leave light text on a white OS menu even with all rows loaded.
-    assert project.evaluate("e=>getComputedStyle(e).backgroundColor!=='rgba(0, 0, 0, 0)'")
-    if page.evaluate("CSS.supports('appearance','base-select')"):
-        expect(rows.nth(1)).to_be_visible()
-        rows.nth(1).hover()
-        assert rows.nth(2).evaluate('e=>e.getBoundingClientRect().right<=innerWidth && e.scrollWidth<=e.clientWidth+1')
-        page.screenshot(path=str(OUT / f'{VERSION}-fixture-projects-{theme}-{width}.png'))
-    colors = rows.evaluate_all("""rows=>rows.slice(0,3).map(row=>{
-        const s=getComputedStyle(row)
-        return [s.color,s.backgroundColor]
-    })""")
-    # The fixture omits popover tokens so even the fallback must use the active theme.
-    fg,bg = page.evaluate("""()=>{
-        const s=getComputedStyle(document.documentElement)
-        return [s.color,s.backgroundColor]
+    field = page.get_by_role('combobox',name='Search projects')
+    rows = page.locator('#project [role=option]')
+    expect(rows).to_have_count(30)
+    expect(field).to_have_value('')
+    field.click()
+    expect(field).to_have_attribute('aria-expanded','true')
+    expect(rows.first).to_be_visible()
+    rows.first.hover()
+    assert rows.nth(1).evaluate('e=>e.getBoundingClientRect().right<=innerWidth && e.scrollWidth<=e.clientWidth+1')
+    page.screenshot(path=str(OUT / f'{VERSION}-fixture-projects-{theme}-{width}.png'))
+    # An opaque panel must keep a readable text and background pair in both themes.
+    popup = page.locator('#project-popup')
+    assert popup.evaluate("""e=>{
+        const s=getComputedStyle(e),root=getComputedStyle(document.documentElement)
+        return s.color===root.color && s.backgroundColor===root.backgroundColor && s.color!==s.backgroundColor
     }""")
-    assert colors[2]==[fg,bg], colors
-    for text,fill in colors[:2]:
-        assert text==fg and fill.startswith('rgb(') and text!=fill, (text,fill)
-    page.keyboard.press('Escape')
-    expect(project).to_have_value('')
-    project.select_option('7')
+    field.press('Escape')
+    expect(popup).to_be_hidden()
+    expect(field).to_have_value('')
+    page.locator('#project-toggle').click()
+    rows.nth(6).click()
+    expect(field).to_have_value('demo/project-7')
+    expect(popup).to_be_hidden()
     expect(page.locator('.issue')).to_have_count(2)
+    field.click()
+    expect(page.locator('#project-7')).to_have_attribute('aria-selected','true')
+    page.locator('#project-clear').click()
+    expect(field).to_have_value('')
+    expect(page.locator('.issue')).to_have_count(0)
     assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
     print(f'PASS: {theme} {width}px, project dropdown, 30 projects, Escape and selection')
     page.close()
@@ -360,12 +361,12 @@ with sync_playwright() as p:
         expect(long_chip).to_have_attribute('title', 'platform::cross-team-integration-with-an-extremely-long-label-name-for-narrow-panels')
         assert long_chip.locator('.label-text').evaluate("el=>el.scrollWidth>el.clientWidth && getComputedStyle(el).whiteSpace==='nowrap'")
         assert long_chip.bounding_box()['height'] < 24
-        project_search = page.get_by_role('searchbox',name='Search projects',exact=True)
-        expect(project_search).to_be_visible()
-        assert project_search.bounding_box()['y'] < page.locator('#project').bounding_box()['y']
+        project_search = page.get_by_role('combobox',name='Search projects',exact=True)
+        expect(project_search).to_have_value('demo/example')
+        expect(page.locator('#project-popup')).to_be_hidden()
         expect(page.locator('#filter-options')).to_be_hidden()
         first_y = page.locator('.issue').first.bounding_box()['y']
-        assert first_y < 268, f'controls too tall with project search: {first_y}'
+        assert first_y < 230, f'controls too tall: {first_y}'
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'horizontal overflow'
         page.screenshot(path=str(OUT / f'{VERSION}-fixture-{theme}-{width}.png'), full_page=True)
         exercise_updates(page, theme, width)
@@ -437,6 +438,9 @@ with sync_playwright() as p:
         page.get_by_role('button', name='Remove filter: Assigned to me').click()
         expect(page.locator('#active-filters')).to_be_hidden()
         before_search = page.locator('#search').input_value()
+        project_search.click()
+        expect(page.locator('#project-popup')).to_be_visible()
+        expect(page.locator('#project-7')).to_have_attribute('aria-selected','true')
         if width==320:
             project_search.evaluate("""e=>{
                 e.value='项目'
@@ -448,34 +452,44 @@ with sync_playwright() as p:
         page.wait_for_function('typeof window.finishSlow==="function"')
         project_search.fill('absent')
         project_search.press('Enter')
-        expect(page.locator('#project-note')).to_have_text('No matching projects.')
+        expect(page.locator('#project-results')).to_have_text('No matching projects.')
         page.evaluate('window.finishSlow()')
-        expect(page.locator('#project option[value="10"]')).to_have_count(0)
-        expect(page.locator('#project')).to_have_value('7')
+        expect(page.locator('#project-10')).to_have_count(0)
+        project_search.press('Escape')
+        expect(project_search).to_have_value('demo/example')
         expect(page.locator('#search')).to_have_value(before_search)
+        project_search.click()
         project_search.fill('another')
         expect(page.locator('#project-more')).to_be_visible()
-        expect(page.locator('#project-note')).to_have_text('1 project found')
+        expect(page.locator('#project-results')).to_have_text('1 project found')
         page.locator('#project-more').click()
-        expect(page.locator('#project-note')).to_have_text('2 projects found')
-        expect(page.locator('#project option[value="9"]')).to_have_count(1)
-        if width==320 and page.evaluate("CSS.supports('appearance','base-select')"):
-            page.locator('#project').click()
-            expect(page.locator('#project option[value="7"]')).to_be_hidden()
-            expect(page.locator('#project option[value="9"]')).to_be_visible()
+        expect(page.locator('#project-results')).to_have_text('2 projects found')
+        expect(page.locator('#project-7')).to_have_count(0)
+        expect(page.locator('#project-9')).to_be_visible()
+        project_search.press('ArrowDown')
+        expect(project_search).to_have_attribute('aria-activedescendant','project-8')
+        project_search.press('ArrowDown')
+        expect(project_search).to_have_attribute('aria-activedescendant','project-9')
+        if width==320:
             page.screenshot(path=str(OUT / f'{VERSION}-fixture-project-search-{theme}-{width}.png'))
-            page.keyboard.press('Escape')
-        page.locator('#project').select_option('9')
-        expect(project_search).to_be_visible()
+        project_search.press('Enter')
+        expect(page.locator('#project-popup')).to_be_hidden()
+        expect(project_search).to_have_value('demo/another-next')
         assert page.evaluate('calls.filter(c=>c.name==="issues.list").at(-1).input.projectId')==9
+        project_search.click()
+        project_search.fill('another')
         project_search.clear()
-        expect(page.locator('#project option[value="7"]')).to_have_count(1)
+        expect(page.locator('#project-7')).to_be_visible()
         assert page.evaluate('calls.filter(c=>c.name==="projects.list").at(-1).input.search')==''
+        page.locator('header').click(position={'x':1,'y':1})
+        expect(project_search).to_have_value('demo/another-next')
+        expect(page.locator('#project-popup')).to_be_hidden()
+        project_search.click()
         project_search.fill('example')
-        page.get_by_role('button', name='Search projects', exact=True).click()
+        project_search.press('Enter')
         assert page.evaluate('calls.filter(c=>c.name==="projects.list").at(-1).input.search')=='example'
-        page.locator('#project').select_option('7')
-        expect(project_search).to_be_visible()
+        page.locator('#project-7').click()
+        expect(project_search).to_have_value('demo/example')
         page.evaluate('window.labelFail = true')
         page.locator('#refresh').click()
         expect(page.locator('#label-warning')).to_contain_text('Label colors unavailable')
