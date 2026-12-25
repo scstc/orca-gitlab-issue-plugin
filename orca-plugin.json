@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "simple-gitlab-issues",
   "name": "GitLab Issues + Labels",
-  "version": "26.4.3+5",
+  "version": "26.4.3+6",
   "description": "Explore GitLab issues by deadline and milestone, track task progress and manage issues with your local glab login.",
   "engines": {
     "orca": ">=1.4.274"

@@ -2,10 +2,10 @@ import { MAC_GLAB_MISSING, RELEASES_URL, isNewerRelease, releaseVersion, labelCo
 import { makeActions, icon } from './actions.mjs'
 
 const $ = id => document.getElementById(id)
-const els = Object.fromEntries(['refresh','new-issue','new-editor','action-note','project-toggle','project-find','project-form','project-search','project','project-note','project-more','filter-toggle','filter-options','filter-count','active-filters','mine','unassigned','due','view','sort','issue-search-form','search','label','label-warning','count','status','issues','more','open-note'].map(id => [id, $(id)]))
+const els = Object.fromEntries(['refresh','new-issue','new-editor','action-note','project-form','project-search','project','project-note','project-more','filter-toggle','filter-options','filter-count','active-filters','mine','unassigned','due','view','sort','issue-search-form','search','label','label-warning','count','status','issues','more','open-note'].map(id => [id, $(id)]))
 const collapsed = new Set()
 const periods = new Map([...Array.from(els.due.options).slice(1).map(o => [o.value, o.text]), ['closed', 'Closed']])
-const state = { projects: [], projectId: null, projectPage: null, projectSearch: '', labels: new Map(), projectLabels: new Set(), issues: [], next: null, issueState: 'opened', search: '', label: '', linkStatus: '', projectLoading: false, issueLoading: false, issueError: '', labelWarning: '' }
+const state = { projects: [], selectedProject: null, get projectId() { return this.selectedProject?.id ?? null }, projectPage: null, projectSearch: '', labels: new Map(), projectLabels: new Set(), issues: [], next: null, issueState: 'opened', search: '', label: '', linkStatus: '', projectLoading: false, issueLoading: false, issueError: '', labelWarning: '' }
 let projectRun = 0, issueRun = 0, labelRun = 0
 let projectAbort, issueAbort, labelAbort
 const request = (name, input, signal) => orca.plugin.request(name, input, { signal, timeoutMs: 65000 })
@@ -18,7 +18,7 @@ const message = error => {
   const match = text.match(/(?:GitLab (?:login or project permission is missing|request timed out or the network is unavailable|request failed\. Check your existing glab login and network|returned an unexpected response|did not confirm the requested state)|Project is unavailable or you do not have permission|glab was not found in a local installation or PATH|Invalid filter or project selection|Issue is not in the loaded project\. Refresh first|Issue changed since it was listed\. Cancel and refresh before confirming|Select only loaded project (?:members|labels)|Enter a nonblank comment without slash commands|Enter a valid title and description; slash commands are not allowed|Confirm an open issue before closing it|Confirm a closed issue before reopening it|An operation is already in progress for this issue|Labels containing commas(?: or unsupported text)? must be edited in GitLab|Too many current (?:labels|assignees); edit in GitLab|Existing title or description exceeds editor limits; edit in GitLab)\./i)
   return match?.[0] || 'Request failed. Check glab login, network and plugin permissions, then refresh.'
 }
-const actions = makeActions({ request, rerender: renderIssues, project: () => state.projects.find(p => p.id === state.projectId), projectLabels: () => state.projectLabels, notify: (text, error) => { els['action-note'].textContent = text; els['action-note'].hidden = !text; els['action-note'].toggleAttribute('data-error', Boolean(error)) }, refresh: () => loadIssues(), errorMessage: message })
+const actions = makeActions({ request, rerender: renderIssues, project: () => state.selectedProject, projectLabels: () => state.projectLabels, notify: (text, error) => { els['action-note'].textContent = text; els['action-note'].hidden = !text; els['action-note'].toggleAttribute('data-error', Boolean(error)) }, refresh: () => loadIssues(), errorMessage: message })
 function node(tag, className, value) { const el = document.createElement(tag); if (className) el.className = className; if (value != null) el.textContent = value; return el }
 function option(value, title) { const el = node('option', '', title); el.value = String(value); return el }
 function disclosure(button, content, open) { button.setAttribute('aria-expanded', String(open)); content.hidden = !open }
@@ -72,18 +72,21 @@ function setupUpdates() {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) void checkUpdates(false) })
   void checkUpdates(false)
 }
-function renderProjectNote() {
-  const note = els['project-note']; note.hidden = !note.textContent || (note.dataset.kind === 'normal' && els['project-find'].hidden)
-}
 function projectNote(text, kind = 'normal') {
-  const note = els['project-note']; note.textContent = text; note.dataset.kind = kind; renderProjectNote()
+  const note = els['project-note']; note.textContent = text; note.dataset.kind = kind; note.hidden = !text
 }
 function renderProjects() {
   const selected = state.projectId
   els.project.replaceChildren(option('', 'Choose a project'), ...state.projects.map(p => option(p.id, p.name)))
+  // Searching must never change which project owns the currently displayed issues.
+  if (selected && !state.projects.some(p => p.id === selected)) {
+    const current = option(selected, state.selectedProject.name)
+    current.hidden = true
+    els.project.append(current)
+  }
   els.project.value = selected == null ? '' : String(selected)
   els.project.disabled = state.projectLoading || Boolean(actions.active)
-  els.project.title = state.projects.find(p => p.id === selected)?.name || 'Choose a project'
+  els.project.title = state.selectedProject?.name || 'Choose a project'
   els['project-more'].hidden = !state.projectPage
   els['project-more'].disabled = state.projectLoading
 }
@@ -240,15 +243,16 @@ function renderIssues() {
 }
 async function loadProjects(search, page = 1, hint = '') {
   const run = ++projectRun; projectAbort?.abort(); projectAbort = new AbortController()
+  if (page === 1) { state.projects = []; state.projectPage = null }
   state.projectLoading = true; projectNote('Loading projects…', 'loading'); renderProjects(); renderIssues()
   try {
     const result = await request('projects.list', { search, page }, projectAbort.signal); if (run !== projectRun) return
     state.projectSearch = search; state.projectPage = result.nextPage
-    const old = page === 1 ? state.projects.filter(p => p.id === state.projectId) : state.projects
-    state.projects = [...new Map([...old, ...result.items].map(p => [p.id, p])).values()]
+    state.projects = [...new Map([...state.projects, ...result.items].map(p => [p.id, p])).values()]
+    state.selectedProject = state.projects.find(p => p.id === state.projectId) || state.selectedProject
     const exact = hint && result.items.filter(p => p.name.toLowerCase() === hint.toLowerCase() || p.name.split('/').at(-1).toLowerCase() === hint.toLowerCase())
     if (!state.projectId && exact?.length === 1 && !result.nextPage) { projectNote('Workspace match · verify project', 'match'); void chooseProject(exact[0].id) }
-    else { projectNote(result.items.length ? `${state.projects.length} project${state.projects.length === 1 ? '' : 's'} found` : 'No matching projects.', result.items.length ? 'normal' : 'empty') }
+    else { projectNote(state.projects.length ? `${state.projects.length} project${state.projects.length === 1 ? '' : 's'} found` : 'No matching projects.', state.projects.length ? 'normal' : 'empty') }
     if (hint && !state.projectId && !result.items.length) return await loadProjects('')
   } catch (e) { if (run === projectRun) projectNote(message(e), 'error') }
   finally { if (run === projectRun) { state.projectLoading = false; renderProjects(); renderIssues() } }
@@ -264,7 +268,7 @@ async function loadLabels() {
   finally { if (run === labelRun) { renderLabels(); renderIssues() } }
 }
 async function chooseProject(id) {
-  if (id !== state.projectId) { state.projectId = id; state.labels.clear(); state.projectLabels.clear(); state.label = ''; state.issues = []; state.next = null; els['action-note'].hidden = true }
+  if (id !== state.projectId) { state.selectedProject = state.projects.find(p => p.id === id) || null; state.labels.clear(); state.projectLabels.clear(); state.label = ''; state.issues = []; state.next = null; els['action-note'].hidden = true }
   renderProjects(); renderLabels(); await Promise.all([loadLabels(), loadIssues()])
 }
 async function loadIssues(append = false) {
@@ -283,14 +287,32 @@ async function loadIssues(append = false) {
   } catch (e) { if (run === issueRun) state.issueError = message(e) }
   finally { if (run === issueRun) { state.issueLoading = false; renderIssues() } }
 }
-els['project-form'].addEventListener('submit', e => { e.preventDefault(); void loadProjects(els['project-search'].value.trim()) })
-els['project-toggle'].addEventListener('click', () => { const open = els['project-find'].hidden; disclosure(els['project-toggle'], els['project-find'], open); renderProjectNote(); if (open) els['project-search'].focus() })
-els['project-find'].addEventListener('keydown', e => { if (e.key === 'Escape') { disclosure(els['project-toggle'], els['project-find'], false); renderProjectNote(); els['project-toggle'].focus() } })
+let projectTimer
+const projectSearch = els['project-search']
+function searchProjects() {
+  clearTimeout(projectTimer)
+  void loadProjects(projectSearch.value.trim())
+}
+function scheduleProjectSearch(e) {
+  clearTimeout(projectTimer)
+  if (e.isComposing) return
+  ++projectRun
+  projectAbort?.abort()
+  state.projectLoading = true
+  state.projectPage = null
+  projectNote('Searching projects…', 'loading')
+  renderProjects()
+  if (projectSearch.value.trim()) projectTimer = setTimeout(searchProjects, 300)
+  else searchProjects()
+}
+projectSearch.addEventListener('input', scheduleProjectSearch)
+projectSearch.addEventListener('compositionend', scheduleProjectSearch)
+els['project-form'].addEventListener('submit', e => { e.preventDefault(); searchProjects() })
 els['filter-toggle'].addEventListener('click', () => disclosure(els['filter-toggle'], els['filter-options'], els['filter-options'].hidden))
 els['filter-options'].addEventListener('keydown', e => { if (e.key === 'Escape') { disclosure(els['filter-toggle'], els['filter-options'], false); els['filter-toggle'].focus() } })
 els['project-more'].addEventListener('click', () => void loadProjects(state.projectSearch, state.projectPage))
-els.project.addEventListener('change', () => { disclosure(els['project-toggle'], els['project-find'], false); if (els['project-note'].dataset.kind === 'match') projectNote('', 'normal'); renderProjectNote(); void chooseProject(Number(els.project.value) || null) })
-els.refresh.addEventListener('click', async () => { const selected = state.projects.find(p => p.id === state.projectId); await loadProjects(selected?.name.split('/').at(-1) || state.projectSearch); await chooseProject(state.projectId) })
+els.project.addEventListener('change', () => { projectNote(''); void chooseProject(Number(els.project.value) || null) })
+els.refresh.addEventListener('click', async () => { clearTimeout(projectTimer); await loadProjects(projectSearch.value.trim()); await chooseProject(state.projectId) })
 els['new-issue'].addEventListener('click', () => actions.beginNew())
 document.querySelectorAll('[data-state]').forEach(btn => btn.addEventListener('click', () => {
   state.issueState = btn.dataset.state
@@ -309,4 +331,5 @@ els.label.addEventListener('change', () => { state.label = els.label.value; void
 els.more.addEventListener('click', () => void loadIssues(true))
 setupUpdates()
 renderIssues()
-try { const hint = await request('workspace.hint', undefined); await loadProjects(hint.name || '', 1, hint.name) } catch { await loadProjects('') }
+const hint = await request('workspace.hint', undefined).catch(() => null)
+if (!projectRun) await loadProjects(hint?.name || '', 1, hint?.name)

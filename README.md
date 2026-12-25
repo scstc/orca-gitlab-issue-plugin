@@ -1,6 +1,8 @@
-# GitLab Issues + Labels · 26.4.3.5
+# GitLab Issues + Labels · 26.4.3.6
 
 独立的 Orca 插件，非 Orca 官方插件。本地安装标识为 `local.simple-gitlab-issues`。面向使用公司 GitLab 的 Windows、macOS 和 Linux 用户，三种系统使用同一个包，无需安装 npm 依赖。
+
+26.4.3.6 将项目搜索框放在项目下拉框上方，修复暗色主题下项目菜单白底浅色字的问题。项目、标签、截止日期、视图和排序选项均使用主题配色。支持自定义下拉菜单的 Orca 版本还会在窄侧栏中自动换行显示长项目名。
 
 26.4.3.5 将侧栏旗帜替换为 [GitLab 官方单色 Tanuki 标志](https://about.gitlab.com/images/press/gitlab-logo-600-rgb.svg)，颜色跟随 Orca 主题。插件由社区独立开发。
 
@@ -12,7 +14,7 @@
 
 26.4.3.2 修复后台进程被回收后打开标签、详情、编辑和指派时出现的项目校验错误。保存标签前会重新读取 Issue，发现标签已变动时停止保存，保留当前选择供核对。请关闭编辑器并重新打开，按最新标签重新选择。
 
-本版分支为 `26.4.3`，发布包为 `gitlab-issues-labels-26.4.3.5.zip`。Orca 清单显示为 `26.4.3+5`。最后一位是构建号，SemVer 排序会忽略它。插件自行逐段比较四个数字，能识别 `26.4.3.10` 比 `26.4.3.9` 更新。
+本版分支为 `26.4.3`，发布包为 `gitlab-issues-labels-26.4.3.6.zip`。Orca 清单显示为 `26.4.3+6`。最后一位是构建号，SemVer 排序会忽略它。插件自行逐段比较四个数字，能识别 `26.4.3.10` 比 `26.4.3.9` 更新。
 
 0.2.1：关闭/重开前重新只读校验项目 membership、Issue IID、标题和状态，恢复 Orca 空闲回收 worker 后丢失的内存校验记录；目标变化时停止，请求用户刷新确认，目标已达状态时不重复写入。未扩大权限或写入范围。
 
@@ -73,7 +75,8 @@ Windows 优先从 Program Files 和 Local AppData 常见安装目录查找 `glab
 
 ## 使用
 
-- 顶部 Issues、New、刷新；项目下拉支持按当前工作区唯一项目名称匹配（需核对），点击项目行右侧放大镜展开项目搜索和分页。SDK 无 Git remote，无法保证同名匹配一定正确。
+- 在 **Search projects** 输入项目名，停顿 300 毫秒后自动搜索，也可按回车或点击放大镜立即搜索。在下方列表选中项目后才会切换 Issue。清空搜索框可恢复项目列表，点击 **More projects** 加载下一页。下方 **Search issues** 单独筛选当前项目的 Issue。
+- 首次打开时，插件尝试按当前工作区名称匹配唯一项目。SDK 无法读取 Git remote，请核对同名项目的路径。
 - 列表左上角可切换 List、Schedule 和 Milestones。Schedule 依次列出逾期、今天、接下来 7 天、以后、无截止日期和已关闭。按本机日历日计算，跨天后刷新即可更新。Milestones 按里程碑分组。点击组名折叠或展开，每组数字和 loaded 只统计已加载的匹配项，Load more 会合并后续结果。
 - 右侧排序可选择最近更新、最久未更新、最新创建、最早创建。排序作用于 GitLab 查询的所有页，组内沿用所选顺序。
 - Open / Closed / All 切换状态。Filters 可按负责人、截止时间和标签组合筛选。Assigned to me 与 Unassigned 互斥，截止时间仅筛选未关闭事项，选择 Closed 会清除这一条件。点击条件标签可单独移除，Clear filters 一次清除多个条件，保留搜索和状态。

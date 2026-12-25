@@ -1,3 +1,10 @@
+# 26.4.3.6 verification record — 2026-12-25
+
+- Package `.orca/release/gitlab-issues-labels-26.4.3.6.zip`, manifest `26.4.3+6`, SHA-256 `c8e3d74cf6ef9e925db0ff48d49dcff07d004ac3dea6e7ec0fa0dddc1137465c`. Orca validated, inspected and checked the extracted files. TypeScript and all 20 worker tests passed without skips.
+- Chromium opened the project dropdown with 30 synthetic names at 250 and 1037 px in both themes. It checked selection, hover, long names and Escape. Six panel scenarios and two management scenarios passed, including project pagination, clearing, Chinese composition events and ignoring a late response.
+- A read-only GitLab check returned 30 named projects and a search found the expected project. No live writes were made.
+- Orca reported the local version running with unchanged permissions. The installed manifest, HTML, CSS and panel JavaScript matched the tested files. The dropdown was visually inspected in Chromium. Native Orca popup interaction and macOS were not tested.
+
 # 26.4.3.5 verification record — 2026-12-25
 
 - Package `.orca/release/gitlab-issues-labels-26.4.3.5.zip`, manifest `26.4.3+5`, SHA-256 `f922bffa9e8e57da353ff46573cf76270d5dfd0fe2ef8dbe320689904362bbef`. The ten extracted files passed Orca validation, inspection and checks. The packaged source files match 26.4.3.4.

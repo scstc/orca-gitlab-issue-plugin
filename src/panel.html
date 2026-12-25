@@ -29,16 +29,17 @@
       <span class="muted" id="release-note" role="status" hidden></span>
     </section>
     <section class="controls" aria-label="Project and filters">
+      <form id="project-form" class="search-row" role="search" aria-label="Projects">
+        <label class="sr-only" for="project-search">Search projects</label>
+        <input id="project-search" type="search" placeholder="Search projects…" maxlength="100" autocomplete="off" aria-controls="project">
+        <button type="submit" class="icon-button" title="Search projects (Enter)" aria-label="Search projects"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4" stroke-linecap="round"/></svg></button>
+      </form>
       <div class="project-row">
         <span class="project-mark" aria-hidden="true"><svg class="project-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" stroke-linejoin="round"/></svg></span>
         <label class="sr-only" for="project">Project</label><select id="project"><option value="">Choose a project</option></select>
-        <button id="project-toggle" class="icon-button" type="button" title="Find project" aria-label="Find project" aria-expanded="false" aria-controls="project-find"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4" stroke-linecap="round"/></svg></button>
-      </div>
-      <div id="project-find" class="disclosure" hidden>
-        <form id="project-form" class="search-row"><label class="sr-only" for="project-search">Find project</label><input id="project-search" type="search" placeholder="Find a project…" maxlength="100"><button type="submit">Find</button></form>
-        <button id="project-more" type="button" hidden>More projects</button>
       </div>
       <div id="project-note" class="muted project-note" role="status" hidden></div>
+      <button id="project-more" type="button" hidden>More projects</button>
       <form id="issue-search-form" class="issue-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4" stroke-linecap="round"/></svg><label class="sr-only" for="search">Search issues</label><input type="search" id="search" maxlength="200" placeholder="Search issues, @user…" title="Search title, #IID, label, assignee or milestone"><button type="submit" class="search-submit" aria-label="Search" title="Search (Enter)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M20 6v5a4 4 0 0 1-4 4H4m5-5-5 5 5 5" stroke-linecap="round" stroke-linejoin="round"/></svg></button></form>
       <div class="filter-row">
         <div class="state-row" role="group" aria-label="Issue state"><button type="button" data-state="opened" aria-pressed="true">Open</button><button type="button" data-state="closed" aria-pressed="false">Closed</button><button type="button" data-state="all" aria-pressed="false">All</button></div>

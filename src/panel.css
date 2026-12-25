@@ -69,13 +69,26 @@ h1 { min-width:0; font-size:18px; line-height:1.15; margin:0; font-weight:700; }
 .project-mark { display:grid; place-items:center; background:var(--soft); color:var(--muted-ink); width:25px; height:25px; border-radius:6px; flex:none; }
 .project-icon { color:inherit; }
 select { appearance: auto; width: 100%; min-width: 0; border: 1px solid var(--line); border-radius: 5px; background: var(--surface); min-height: 29px; padding: 4px 7px; text-overflow: ellipsis; }
-.project-row select { flex: 1; font-weight: 600; border-color: transparent; background: transparent; padding-left: 2px; }
+select option { background-color:var(--orca-popover,var(--surface)); color:var(--orca-popover-foreground,var(--ink)); }
+.project-row select { flex: 1; font-weight: 600; border-color: transparent; background: var(--panel-card); color:var(--orca-card-foreground,var(--ink)); padding-left: 2px; }
 .project-row select:hover { background: var(--hover); }
+/* Keep the project popup in the themed frame when Chromium supports it. */
+@supports (appearance: base-select) {
+  #project, #project::picker(select) { appearance:base-select; }
+  #project::picker(select) {
+    background:var(--orca-popover,var(--surface)); color:var(--orca-popover-foreground,var(--ink));
+    border:1px solid var(--line); border-radius:6px; padding:3px;
+    max-height:min(50vh,360px); max-width:calc(100vw - 20px); overflow:auto;
+  }
+  #project option { padding:6px; border-radius:4px; white-space:normal; overflow-wrap:anywhere; font-weight:400; }
+  #project option:checked { font-weight:650; }
+  #project option:is(:hover,:focus-visible,:checked) { background:var(--orca-accent,var(--hover)); color:var(--orca-accent-foreground,var(--ink)); }
+}
 .disclosure { display: grid; gap: 7px; padding: 9px; background: var(--soft); border-radius: 6px; }
-.search-row { display: flex; gap: 5px; min-width: 0; }
-.search-row input { width: 100%; flex: 1; min-width: 0; min-height: 30px; background: var(--surface); border: 1px solid var(--line); border-radius: 5px; padding: 5px 7px; }
-.search-row button, #project-more { border: 1px solid var(--line); background: var(--surface); font-weight: 550; }
-#project-more { justify-self: start; font-size: 12px; }
+.search-row { display:flex; gap:5px; min-width:0; padding:0 4px 0 9px; align-items:center; border:1px solid var(--subtle-line); border-radius:8px; background:var(--panel-card); }
+.search-row:focus-within { outline:2px solid var(--accent); outline-offset:-1px; }
+.search-row input { flex:1; padding:4px 0; border:0; background:transparent; outline:none; }
+#project-more { justify-self:start; font-size:12px; border:1px solid var(--line); background:var(--surface); font-weight:550; }
 .project-note { padding-left: 4px; font-size:10px; }
 .project-note[data-kind=match]::before { content:''; display:inline-block; width:5px; height:5px; border-radius:50%; background:var(--green); margin-right:5px; vertical-align:2px; }
 .muted, footer { color: var(--muted-ink); font-size: 11px; overflow-wrap: anywhere; }
