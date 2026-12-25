@@ -1,14 +1,17 @@
 """Isolated Chromium QA of the HTML frame. Uses synthetic worker responses, never GitLab."""
 from pathlib import Path
+import json
 import mimetypes
 from playwright.sync_api import sync_playwright, expect
 
 ROOT = Path(__file__).resolve().parents[1]
+VERSION = json.loads((ROOT / 'orca-plugin.json').read_text(encoding='utf-8'))['version'].replace('+', '.')
 OUT = ROOT / '.orca' / 'shots'
 OUT.mkdir(parents=True, exist_ok=True)
 
 FIXTURE = r"""
 const theme = '%THEME%';
+window.latestTag = '%VERSION%';
 const tokens = theme === 'dark' ? {background:'#17191e',foreground:'#e7e8eb',border:'#3d414c',card:'#1d2027',secondary:'#272b34',muted:'#282d37','muted-foreground':'#aaaebb',primary:'#91a7ff','primary-foreground':'#182138'} : {background:'#f9fafc',foreground:'#182234',border:'#d1d7e1',card:'#ffffff',secondary:'#eef1f6',muted:'#e8edf4','muted-foreground':'#596579',primary:'#315bc8','primary-foreground':'#ffffff'};
 const members=[{id:5,name:'Test reviewer',username:'reviewer'},{id:6,name:'Test engineer',username:'engineer'},{id:7,name:'Test planner',username:'planner'}];
 const issue = (iid,title,labels,state='opened',assignees=[]) => ({iid,title,labels,state,assignees,assigneeMembers:members.filter(m=>assignees.includes(m.name)),description:'Fixture description\n<script>window.executed=true</script>',createdAt:'2026-11-20T08:00:00Z',dueDate:'2026-12-01',milestone:{id:1,title:'Fixture milestone'},updatedAt:'2026-11-24T08:00:00Z',url:'http://223.112.233.194:8888/demo/example/-/issues/'+iid});
@@ -23,6 +26,11 @@ rows[2].milestone=rows[0].milestone;
 window.calls = []; window.links = []; window.writes=[]; window.fail = false; window.labelFail = false; window.longTitle = false; window.writeFail=false; window.memberFail=false; window.workerReaped=false; window.changedTitle=false;
 window.orca = {plugin:{request:async(name,input)=>{
   window.calls.push({name,input});
+  if(name==='updates.check') {
+    if(window.delayUpdate) await new Promise(resolve=>{window.finishUpdate=resolve});
+    if(window.updateFail) throw Error('private network diagnostics');
+    return {current:'%VERSION%',tag:window.latestTag};
+  }
   if(name==='workspace.hint') return {name:'example'};
   if(name==='projects.list') {
     if(window.missingGlab) throw Error('GitLab CLI not found on macOS. Install it with brew install glab or check the executable path, then restart Orca. sensitive detail');
@@ -64,7 +72,7 @@ window.orca = {plugin:{request:async(name,input)=>{
     return {items:input.page===1?list.slice(0,2):list.slice(2),nextPage:input.page===1&&list.length>2?2:null};
   }
   throw Error('Unexpected fixture request');
-}},shell:{openExternal:async url=>{window.links.push(url);return {opened:true}}}};
+}},shell:{openExternal:async url=>{window.links.push(url);return {opened:!window.cancelOpen}}}};
 document.addEventListener('DOMContentLoaded',()=>{document.documentElement.classList.add(theme);for (const [key,val] of Object.entries(tokens)) document.documentElement.style.setProperty('--orca-'+key,val);document.querySelector('footer').textContent='TEST FIXTURE · Synthetic data / theme tokens';});
 """
 
@@ -75,6 +83,49 @@ def route_asset(route):
         return route.abort()
     path = ROOT / 'src' / name
     route.fulfill(status=200, body=path.read_bytes(), content_type=mimetypes.guess_type(path)[0] or 'text/javascript')
+
+
+def exercise_updates(page, theme, width):
+    toggle = page.locator('#version-toggle')
+    check = page.locator('#check-updates')
+    status = page.locator('#update-status')
+    link = page.locator('#release-url')
+    expect(page.locator('#version-panel')).to_be_hidden()
+    expect(page.locator('#version-label')).to_have_text('v' + VERSION)
+    assert page.evaluate('calls.filter(c=>c.name==="updates.check").map(c=>c.input)') == [{'manual': False}]
+    toggle.click()
+    expect(status).to_have_text('No newer release on GitHub.')
+    expect(link).to_be_hidden()
+    newer = 'v' + VERSION.rsplit('.', 1)[0] + '.' + str(int(VERSION.split('.')[-1]) + 10)
+    page.evaluate('tag=>{window.latestTag=tag;window.delayUpdate=true}', newer)
+    check.click()
+    expect(check).to_be_disabled()
+    assert page.evaluate('calls.at(-1)') == {'name':'updates.check','input':{'manual':True}}
+    expect(page.locator('.issue')).to_have_count(2)
+    page.evaluate('window.delayUpdate=false;window.finishUpdate()')
+    expect(toggle).to_have_attribute('data-update','')
+    expect(status).to_have_text(f'Version {newer[1:]} is available.')
+    url = 'https://github.com/scstc/orca-gitlab-issue-plugin/releases/tag/' + newer
+    expect(link).to_have_value(url)
+    assert page.evaluate('links.length===0 && document.documentElement.scrollWidth<=innerWidth')
+    page.screenshot(path=str(OUT / f'{VERSION}-fixture-updates-{theme}-{width}.png'),full_page=True)
+    link.click()
+    assert link.evaluate('el=>el.selectionStart===0 && el.selectionEnd===el.value.length')
+    page.evaluate('window.cancelOpen=true')
+    page.locator('#view-release').click()
+    assert page.evaluate('links') == [url]
+    expect(page.locator('#release-note')).to_have_text('Opening was cancelled.')
+    page.evaluate('window.cancelOpen=false;window.updateFail=true')
+    check.click()
+    expect(status).to_have_text('Could not check GitHub. Try again later.')
+    expect(toggle).to_have_attribute('data-update','')
+    page.evaluate('window.updateFail=false;window.latestTag="1.0.0"')
+    check.click()
+    expect(toggle).not_to_have_attribute('data-update','')
+    expect(link).to_be_hidden()
+    check.press('Escape')
+    expect(toggle).to_be_focused()
+    expect(page.locator('#version-panel')).to_be_hidden()
 
 
 def exercise_planning(page, theme, width):
@@ -104,7 +155,7 @@ def exercise_planning(page, theme, width):
     assert page.evaluate('writes.length') == 0
     assert page.evaluate('calls.length') == before + 2
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
-    page.screenshot(path=str(OUT / f'26.4.3.3-fixture-schedule-{theme}-{width}.png'),full_page=True)
+    page.screenshot(path=str(OUT / f'{VERSION}-fixture-schedule-{theme}-{width}.png'),full_page=True)
     view.select_option('milestone')
     expect(groups.first).to_contain_text('Release 2.4')
     expect(groups.last).to_contain_text('No milestone')
@@ -116,7 +167,7 @@ def exercise_planning(page, theme, width):
     expect(groups.first).to_have_attribute('aria-expanded', 'false')
     expect(groups).to_have_count(2)
     expect(groups.first.locator('.group-count')).to_have_text('2')
-    page.screenshot(path=str(OUT / f'26.4.3.3-fixture-milestones-{theme}-{width}.png'),full_page=True)
+    page.screenshot(path=str(OUT / f'{VERSION}-fixture-milestones-{theme}-{width}.png'),full_page=True)
     page.get_by_role('button', name='Open', exact=True).click()
     view.select_option('list')
     sort.select_option('oldest')
@@ -150,7 +201,7 @@ def exercise_actions(page, theme, width):
         expect(editor).to_be_visible()
     def capture(name):
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), f'{name} overflow'
-        page.screenshot(path=str(OUT / f'26.4.3.3-fixture-{name}-{theme}-{width}.png'), full_page=True)
+        page.screenshot(path=str(OUT / f'{VERSION}-fixture-{name}-{theme}-{width}.png'), full_page=True)
     def saved(message):
         expect(editor).to_have_count(0)
         expect(page.locator('#action-note')).to_contain_text(message)
@@ -244,7 +295,7 @@ with sync_playwright() as p:
       for width in [400, 320, 250]:
         page = browser.new_page(viewport={'width': width, 'height': 850}, color_scheme=theme, device_scale_factor=1)
         page.route('http://fixture.local/**', route_asset)
-        page.add_init_script(FIXTURE.replace('%THEME%', theme))
+        page.add_init_script(FIXTURE.replace('%VERSION%',VERSION).replace('%THEME%', theme))
         errors = []
         page.on('pageerror', lambda error: errors.append(str(error)))
         page.goto('http://fixture.local/panel.html')
@@ -271,7 +322,8 @@ with sync_playwright() as p:
         first_y = page.locator('.issue').first.bounding_box()['y']
         assert first_y < 230, f'controls too tall: {first_y}'
         assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'horizontal overflow'
-        page.screenshot(path=str(OUT / f'26.4.3.3-fixture-{theme}-{width}.png'), full_page=True)
+        page.screenshot(path=str(OUT / f'{VERSION}-fixture-{theme}-{width}.png'), full_page=True)
+        exercise_updates(page, theme, width)
         exercise_planning(page, theme, width)
         page.locator('#search').focus()
         assert page.locator('#issue-search-form').evaluate("el=>getComputedStyle(el).outlineStyle==='solid'")
@@ -284,7 +336,7 @@ with sync_playwright() as p:
             expect(title).to_contain_text('extended cross-team')
             assert title.evaluate("el=>el.scrollHeight>el.clientHeight && getComputedStyle(el).webkitLineClamp==='3'")
             assert 'validation requirements' in title.get_attribute('title')
-            page.screenshot(path=str(OUT / f'26.4.3.3-fixture-long-title-{theme}-250.png'), full_page=True)
+            page.screenshot(path=str(OUT / f'{VERSION}-fixture-long-title-{theme}-250.png'), full_page=True)
             page.evaluate('window.longTitle=false')
             page.locator('#refresh').click()
             expect(title).not_to_contain_text('extended cross-team')
@@ -307,7 +359,7 @@ with sync_playwright() as p:
         expect(page.locator('.issue')).to_have_count(3)
         expect(page.get_by_text('No labels')).to_be_visible()
         if width==320:
-            page.screenshot(path=str(OUT / f'26.4.3.3-fixture-all-{theme}-320.png'), full_page=True)
+            page.screenshot(path=str(OUT / f'{VERSION}-fixture-all-{theme}-320.png'), full_page=True)
         page.get_by_role('button',name='Closed',exact=True).click()
         expect(page.locator('.issue')).to_have_count(1)
         page.get_by_role('button',name='All',exact=True).click()
@@ -332,7 +384,7 @@ with sync_playwright() as p:
         page.locator('#label').select_option('bug')
         expect(page.locator('#filter-count')).to_have_text('2')
         if width == 320:
-            page.screenshot(path=str(OUT / f'26.4.3.3-fixture-filters-{theme}-320.png'), full_page=True)
+            page.screenshot(path=str(OUT / f'{VERSION}-fixture-filters-{theme}-320.png'), full_page=True)
         page.locator('#filter-toggle').click()
         expect(page.locator('#active-filters')).to_contain_text('Assigned to me')
         expect(page.locator('#active-filters')).to_contain_text('bug')
@@ -366,7 +418,7 @@ with sync_playwright() as p:
         expect(page.locator('#label-warning')).to_be_hidden()
         expect(page.locator('.issue')).to_have_count(0)
         if width == 320:
-            page.screenshot(path=str(OUT / f'26.4.3.3-fixture-error-{theme}-320.png'), full_page=True)
+            page.screenshot(path=str(OUT / f'{VERSION}-fixture-error-{theme}-320.png'), full_page=True)
         page.evaluate('window.missingGlab = true')
         page.locator('#refresh').click()
         expect(page.locator('#project-note')).to_contain_text('brew install glab')
@@ -377,7 +429,7 @@ with sync_playwright() as p:
         page.close()
     for theme, width in [('light',320),('dark',250)]:
         page=browser.new_page(viewport={'width':width,'height':850},color_scheme=theme,device_scale_factor=1)
-        page.route('http://fixture.local/**',route_asset);page.add_init_script(FIXTURE.replace('%THEME%',theme));errors=[];page.on('pageerror',lambda error:errors.append(str(error)))
+        page.route('http://fixture.local/**',route_asset);page.add_init_script(FIXTURE.replace('%VERSION%',VERSION).replace('%THEME%',theme));errors=[];page.on('pageerror',lambda error:errors.append(str(error)))
         page.goto('http://fixture.local/panel.html');expect(page.locator('.issue')).to_have_count(2)
         exercise_actions(page,theme,width)
         assert not errors, errors;page.close()

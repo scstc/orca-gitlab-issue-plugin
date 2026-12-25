@@ -1,3 +1,10 @@
+# 26.4.3.4 verification record — 2026-12-25
+
+- Package `.orca/release/gitlab-issues-labels-26.4.3.4.zip`, manifest `26.4.3+4`, SHA-256 `1c1321ad66f703afb7554791b6971e5e99906adc5ac655d114dca19ee01de3fb`. Orca validated, inspected and checked the ten extracted files. The capability list is unchanged.
+- TypeScript passed. All 20 worker tests passed with no skips. Checks covered the fourth version number, anonymous requests, concurrent calls, cache bypass, malformed tags, draft releases, prereleases and network failures.
+- Node ran the extracted worker and queried the public GitHub repository. It read the installed version as `26.4.3.4` and the latest published tag as `26.4.3.3` before release.
+- Chromium passed light and dark themes at 250, 320 and 400 px and both management scenarios. Synthetic responses exercised the update indicator, manual retry, link selection and browser cancellation. Native Orca panel interaction and macOS were not tested. No live GitLab writes were performed.
+
 # 26.4.3.3 verification record — 2026-12-24
 
 - Package `.orca/release/gitlab-issues-labels-26.4.3.3.zip`, manifest `26.4.3+3`, SHA-256 `97371d47137292cfbeb54e58edc3d75081010013482ac9e79a0b7cb3648a9bd2`. Orca validated, inspected and checked the extracted nine-file package with unchanged permissions.

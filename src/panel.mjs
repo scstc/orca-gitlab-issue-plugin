@@ -1,4 +1,4 @@
-import { MAC_GLAB_MISSING, labelColors, localDay, schedule, safeIssueUrl } from './model.mjs'
+import { MAC_GLAB_MISSING, RELEASES_URL, isNewerRelease, releaseVersion, labelColors, localDay, schedule, safeIssueUrl } from './model.mjs'
 import { makeActions, icon } from './actions.mjs'
 
 const $ = id => document.getElementById(id)
@@ -22,6 +22,56 @@ const actions = makeActions({ request, rerender: renderIssues, project: () => st
 function node(tag, className, value) { const el = document.createElement(tag); if (className) el.className = className; if (value != null) el.textContent = value; return el }
 function option(value, title) { const el = node('option', '', title); el.value = String(value); return el }
 function disclosure(button, content, open) { button.setAttribute('aria-expanded', String(open)); content.hidden = !open }
+function setupUpdates() {
+  const toggle = $('version-toggle'), panel = $('version-panel'), check = $('check-updates')
+  const status = $('update-status'), view = $('view-release'), link = $('release-url'), note = $('release-note')
+  let nextCheck = 0, releaseUrl = RELEASES_URL
+  async function checkUpdates(manual) {
+    if (check.disabled || (!manual && Date.now() < nextCheck)) return
+    check.disabled = true; note.hidden = true
+    status.textContent = 'Checking GitHub…'
+    nextCheck = Date.now() + 5 * 60_000
+    try {
+      const result = await orca.plugin.request('updates.check', { manual }, { timeoutMs: 10000 })
+      const current = releaseVersion(result.current)
+      if (!current) throw new Error()
+      $('installed-version').textContent = 'v' + current
+      if (!toggle.hasAttribute('data-update')) $('version-label').textContent = 'v' + current
+      const latest = releaseVersion(result.tag)
+      if (!latest) throw new Error()
+      nextCheck = Date.now() + 6 * 60 * 60_000
+      const newer = isNewerRelease(result.tag, current)
+      toggle.toggleAttribute('data-update', newer)
+      toggle.title = newer ? `Plugin update available · ${latest}` : 'Plugin updates'
+      $('version-label').textContent = newer ? 'Update available' : 'v' + current
+      status.textContent = newer ? `Version ${latest} is available.` : 'No newer release on GitHub.'
+      $('update-guide').hidden = !newer
+      releaseUrl = newer ? `${RELEASES_URL}/tag/${result.tag}` : RELEASES_URL
+      link.value = newer ? releaseUrl : ''
+      view.textContent = newer ? 'View release' : 'View releases'
+    } catch {
+      status.textContent = 'Could not check GitHub. Try again later.'
+    } finally { check.disabled = false }
+  }
+  toggle.addEventListener('click', () => disclosure(toggle, panel, panel.hidden))
+  panel.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { disclosure(toggle, panel, false); toggle.focus() }
+  })
+  check.addEventListener('click', () => void checkUpdates(true))
+  link.addEventListener('focus', () => link.select())
+  link.addEventListener('click', () => link.select())
+  view.addEventListener('click', async () => {
+    note.hidden = true
+    try {
+      const result = await orca.shell.openExternal(releaseUrl)
+      if (result.opened) return
+      note.textContent = 'Opening was cancelled.'
+    } catch { note.textContent = 'Unable to open GitHub in your browser.' }
+    note.hidden = false
+  })
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) void checkUpdates(false) })
+  void checkUpdates(false)
+}
 function renderProjectNote() {
   const note = els['project-note']; note.hidden = !note.textContent || (note.dataset.kind === 'normal' && els['project-find'].hidden)
 }
@@ -257,5 +307,6 @@ els['issue-search-form'].addEventListener('submit', e => { e.preventDefault(); s
 els.search.addEventListener('search', () => { if (!els.search.value) { state.search = ''; void loadIssues() } })
 els.label.addEventListener('change', () => { state.label = els.label.value; void loadIssues() })
 els.more.addEventListener('click', () => void loadIssues(true))
+setupUpdates()
 renderIssues()
 try { const hint = await request('workspace.hint', undefined); await loadProjects(hint.name || '', 1, hint.name) } catch { await loadProjects('') }

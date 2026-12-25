@@ -1,6 +1,8 @@
-# GitLab Issues + Labels · 26.4.3.3
+# GitLab Issues + Labels · 26.4.3.4
 
 独立的 Orca 插件，非 Orca 官方插件。本地安装标识为 `local.simple-gitlab-issues`。面向使用公司 GitLab 的 Windows、macOS 和 Linux 用户，三种系统使用同一个包，无需安装 npm 依赖。
+
+26.4.3.4 增加 GitHub 新版本提醒。点击面板左上角的 **Issues** 查看版本、手动检查更新或打开发布页。
 
 26.4.3.3 增加 macOS 和 Linux 的 GitLab CLI 查找和调用逻辑，支持 Homebrew 软链接和带空格的安装路径。Windows 继续使用 `glab.exe`。
 
@@ -8,7 +10,7 @@
 
 26.4.3.2 修复后台进程被回收后打开标签、详情、编辑和指派时出现的项目校验错误。保存标签前会重新读取 Issue，发现标签已变动时停止保存，保留当前选择供核对。请关闭编辑器并重新打开，按最新标签重新选择。
 
-本版分支为 `26.4.3`，发布包为 `gitlab-issues-labels-26.4.3.3.zip`。Orca 清单要求 SemVer，显示为 `26.4.3+3`。最后一位是构建号，不参与 SemVer 的版本排序。
+本版分支为 `26.4.3`，发布包为 `gitlab-issues-labels-26.4.3.4.zip`。Orca 清单显示为 `26.4.3+4`。最后一位是构建号，SemVer 排序会忽略它。插件自行逐段比较四个数字，能识别 `26.4.3.10` 比 `26.4.3.9` 更新。
 
 0.2.1：关闭/重开前重新只读校验项目 membership、Issue IID、标题和状态，恢复 Orca 空闲回收 worker 后丢失的内存校验记录；目标变化时停止，请求用户刷新确认，目标已达状态时不重复写入。未扩大权限或写入范围。
 
@@ -18,9 +20,15 @@
 
 Git 安装可在 Orca 的 Settings → Plugins → Add plugin → From a Git URL 中粘贴 `https://github.com/scstc/orca-gitlab-issue-plugin`，检查发布者 `scstc`、解析出的提交和权限后确认。Git 安装与本地文件夹安装共用下方的 glab 环境要求。
 
-插件面板本身不检查新版本。可在 [GitHub Releases](https://github.com/scstc/orca-gitlab-issue-plugin/releases) 查看发布记录。四段发布号不属于 Orca 自动选择的三段版本标签，直接安装仓库时可能固定到当时的提交。固定到提交的安装执行 `orca plugin update` 不会跟随分支。更新时可在 From a Git URL 中粘贴目标版本的 Release 页面地址，核对版本和提交后安装。
-
 需要 Orca **1.4.247** 或更新版本。在运行 Orca 插件的电脑上安装 GitLab CLI，使用个人账号登录并确认能访问公司 GitLab。若通过 ZIP 安装，请先解压，选择**直接包含 `orca-plugin.json` 的 `orca-gitlab-issue-plugin` 文件夹**。
+
+### 检查与安装更新
+
+使用 26.4.3.3 或更早版本时，先从 [GitHub Releases](https://github.com/scstc/orca-gitlab-issue-plugin/releases) 手动升级到 26.4.3.4 或更高版本。四段发布号可能使 Git 安装固定到某次提交，固定到提交的安装执行 `orca plugin update` 不会跟随分支。
+
+1. 打开面板时，插件在后台检查 GitHub 最新正式发布。发现新版后，左上角 **Issues** 会出现红点和 **Update available**。点击标题即可查看当前版本和可用版本。
+2. 点击 **View release** 查看发布说明。点击链接输入框可全选地址，按 Ctrl+C 或 ⌘C 复制。在 Orca 的 **Settings → Plugins → Add plugin → From a Git URL** 中粘贴，核对版本、发布者和权限后确认安装。插件不会自动下载安装。
+3. 如需立即复查，点击 **Check now**。自动检查的成功结果在内存中缓存 6 小时，失败后缓存 5 分钟，到期后再次显示面板时复查。后台进程重启会清空其缓存。GitHub 不可用时仍可使用 GitLab 功能。
 
 ### macOS 和 Linux
 
@@ -77,7 +85,9 @@ Windows 优先从 Program Files 和 Local AppData 常见安装目录查找 `glab
 
 Orca 插件 SDK 不提供内置 GitLab 连接/Issue API，也不允许 HTML panel 直接联网。插件通过受支持的 `orca.plugin.request` 与已有 **trusted-worker** 通信。此执行级别是拥有本机用户账户访问权限的独立 Node 进程，而非由 Orca 强制限制 HTTP GET 的沙箱。额外的 Orca 能力仍仅为 `workspace:read`（尝试在本地上下文匹配项目）。没有 `terminal:send`、storage、secrets 或 Orca 工作区写能力。
 
-与 0.1.0 的只读版本不同，**0.2.0 经用户明确提交可写入下列 Issue 操作**。各动作独立校验，只有以下 API 范围：
+更新检测由后台进程匿名请求 `GET https://api.github.com/repos/scstc/orca-gitlab-issue-plugin/releases/latest`，不携带 GitLab 令牌、账号、项目、Issue 或本机版本号。插件只读取正式发布的版本标签，在本地比较版本，忽略草稿和预发布版。只有点击发布页按钮才会请求 Orca 打开此仓库的 GitHub 发布页。
+
+以下为 GitLab API 范围。各动作独立校验，写入只在用户明确提交后执行。
 
 | 方法与路径 | 用途 / 唯一允许的写入字段 |
 | --- | --- |

@@ -11,7 +11,7 @@ version = manifest['version'].replace('+', '.', 1)
 release = root / '.orca' / 'release'
 release.mkdir(parents=True, exist_ok=True)
 archive = release / f'gitlab-issues-labels-{version}.zip'
-files = ['orca-plugin.json', 'README.md', 'src/panel.html', 'src/panel.css', 'src/panel.mjs', 'src/actions.mjs', 'src/model.mjs', 'src/gitlab.mjs', 'src/worker.mjs']
+files = ['orca-plugin.json', 'README.md', 'src/panel.html', 'src/panel.css', 'src/panel.mjs', 'src/actions.mjs', 'src/model.mjs', 'src/gitlab.mjs', 'src/worker.mjs', 'src/updates.mjs']
 folder = 'orca-gitlab-issue-plugin'
 with zipfile.ZipFile(archive, 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as z:
     for entry in files:

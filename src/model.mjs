@@ -1,4 +1,23 @@
 export const GITLAB_ORIGIN = 'http://223.112.233.194:8888'
+export const RELEASES_URL = 'https://github.com/scstc/orca-gitlab-issue-plugin/releases'
+
+// Our fourth number is a build, written as +N in Orca and .N in release tags.
+export function releaseVersion(tag) {
+  if (typeof tag !== 'string' || !/^v?\d{1,9}\.\d{1,9}\.\d{1,9}(?:[.+]\d{1,9})?$/.test(tag)) return null
+  return tag.replace(/^v/, '').replace('+', '.')
+}
+
+export function isNewerRelease(tag, current) {
+  const latest = releaseVersion(tag)?.split('.').map(Number)
+  const installed = releaseVersion(current)?.split('.').map(Number)
+  if (!latest || !installed) return false
+  for (let i = 0; i < 4; i++) {
+    const diff = (latest[i] || 0) - (installed[i] || 0)
+    if (diff) return diff > 0
+  }
+  return false
+}
+
 export const MAC_GLAB_MISSING = 'GitLab CLI not found on macOS. Install it with brew install glab or check the executable path, then restart Orca.'
 export const PAGE_SIZE = 30
 export const TEXT_LIMIT = 10000

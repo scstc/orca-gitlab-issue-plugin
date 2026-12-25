@@ -1,11 +1,79 @@
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
 import { findGlab, glabEnvironment, glabInvocation, makeClient, issueQuery, projectQuery } from './gitlab.mjs'
 import { activateWithClient } from './worker.mjs'
-import { issueMatches, labelColors, safeIssueUrl, localDay, schedule } from './model.mjs'
+import { issueMatches, labelColors, safeIssueUrl, localDay, schedule, isNewerRelease, releaseVersion } from './model.mjs'
+import { makeUpdateChecker } from './updates.mjs'
 
 const origin = 'http://223.112.233.194:8888'
 const params = { projectId: 7, state: 'opened', mine: false, search: '', label: '', page: 1 }
 const raw = { project_id: 7, iid: 12, title: 'Fix import', state: 'opened', updated_at: '2026-01-01T00:00:00Z', labels: ['bug, critical'], web_url: `${origin}/demo/test/-/issues/12`, assignees: [{ id: 5, name: 'Fixture Person', username: 'fixture' }] }
+
+test('release comparison includes numeric build numbers and ignores older or equal versions', () => {
+  assert.equal(releaseVersion('26.4.3+4'), '26.4.3.4')
+  assert.ok(isNewerRelease('v26.4.3.10', '26.4.3+9'))
+  assert.ok(isNewerRelease('26.4.4', '26.4.3+999'))
+  assert.equal(isNewerRelease('26.4.3.4', '26.4.3+4'), false)
+  assert.equal(isNewerRelease('26.4.3.9', '26.4.3.10'), false)
+  assert.equal(isNewerRelease('v26.4.3', '26.4.3+0'), false)
+  for (const tag of ['nightly', '26.4.3.5-rc1', '26.4.3.5/..', '26.4.3.5?url=x', 'v1.2', null]) {
+    assert.equal(releaseVersion(tag), null)
+    assert.equal(isNewerRelease(tag, '1.0.0'), false)
+  }
+})
+
+test('update requests are anonymous, fixed to this repository, cached and manually refreshable', async () => {
+  const calls: {url: string, options: RequestInit}[] = []
+  const checker = makeUpdateChecker(async (url: any, options: RequestInit = {}) => {
+    calls.push({ url, options })
+    return Response.json({ tag_name: '26.4.3.10', draft: false, prerelease: false, html_url: 'https://other.invalid/', body: 'untrusted' })
+  })
+  const worker = await mountWorker({ default: orca => activateWithClient(orca, makeClient(), checker) })
+  await assert.rejects(worker.request('updates.check', { manual: false, url: 'https://other.invalid/' }))
+  await assert.rejects(worker.request('updates.check', { manual: 'true' }))
+  assert.equal(calls.length, 0)
+  const result = await worker.request('updates.check', { manual: false }) as {current: string, tag: string}
+  assert.ok(releaseVersion(result.current))
+  assert.deepEqual(result, { current: result.current, tag: '26.4.3.10' })
+  assert.deepEqual(await worker.request('updates.check', { manual: false }), result)
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].url, 'https://api.github.com/repos/scstc/orca-gitlab-issue-plugin/releases/latest')
+  assert.equal(calls[0].options.redirect, 'error')
+  assert.equal(calls[0].options.credentials, 'omit')
+  assert.equal(calls[0].options.method, 'GET')
+  assert.equal(calls[0].options.body, undefined)
+  assert.deepEqual(calls[0].options.headers, { Accept: 'application/vnd.github+json', 'User-Agent': 'orca-gitlab-issue-plugin' })
+  await worker.request('updates.check', { manual: true })
+  assert.equal(calls.length, 2)
+  await worker.deactivate()
+})
+
+test('concurrent panels share one lookup and each receives the complete result', async () => {
+  let calls = 0
+  const checker = makeUpdateChecker(async () => {
+    calls++
+    return Response.json({ tag_name: '26.4.3.10', draft: false, prerelease: false })
+  })
+  const [first, second] = await Promise.all([false, true].map(manual =>
+    checker({ manual }, { signal: new AbortController().signal })))
+  assert.equal(calls, 1)
+  assert.equal(first.tag, '26.4.3.10')
+  assert.deepEqual(second, first)
+})
+
+test('failed, rate-limited, draft, prerelease and malformed checks never offer an update', async () => {
+  const release = { tag_name: '26.4.3.10', draft: false, prerelease: false }
+  for (const response of [null, new Response('denied', {status: 403}), new Response('invalid JSON'),
+    Response.json({ ...release, draft: true }), Response.json({ ...release, prerelease: true }),
+    Response.json({ ...release, tag_name: 'https://other.invalid/' })]) {
+    const checker = makeUpdateChecker(async () => {
+      if (!response) throw new Error('network error with private diagnostics')
+      return response
+    })
+    const result = await checker({ manual: false }, { signal: new AbortController().signal })
+    assert.ok(result.current)
+    assert.deepEqual(result, { current: result.current, tag: null })
+  }
+})
 
 test('uses actual label color and chooses WCAG-readable black or white text; missing or malformed colors fall back', () => {
   assert.deepEqual(labelColors('#ffffff'), { background: '#ffffff', foreground: '#000000' })

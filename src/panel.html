@@ -9,9 +9,25 @@
 <body>
   <main>
     <header class="masthead">
-      <div class="heading"><span class="heading-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8.2"/><path d="M12 7.8v4.7m0 3.5h.01" stroke-linecap="round"/></svg></span><div class="heading-copy"><h1>Issues</h1><span class="source">GitLab workspace</span></div></div>
+      <h1><button id="version-toggle" class="heading" type="button" aria-expanded="false" aria-controls="version-panel" title="Plugin updates">
+        <span class="heading-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8.2"/><path d="M12 7.8v4.7m0 3.5h.01" stroke-linecap="round"/></svg></span>
+        <span class="heading-copy"><span>Issues</span><span id="version-label" class="source">Updates</span></span>
+      </button></h1>
       <div class="header-actions"><button id="new-issue" class="new-button" type="button" title="New issue" aria-label="New issue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 5v14M5 12h14" stroke-linecap="round"/></svg><span>New</span></button><button id="refresh" class="icon-button" type="button" title="Refresh" aria-label="Refresh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5M5.5 9a7 7 0 0 1 12-3L20 9M4 15l2.5 3a7 7 0 0 0 12-3" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
     </header>
+    <section id="version-panel" class="disclosure" aria-label="Plugin updates" hidden>
+      <div class="version-row"><strong>GitLab Issues + Labels</strong><span id="installed-version" class="muted"></span></div>
+      <div id="update-status" role="status" aria-live="polite">Checking GitHub…</div>
+      <div id="update-guide" hidden>
+        <label for="release-url">In Orca, choose Add plugin → From a Git URL and paste this link.</label>
+        <input id="release-url" readonly>
+      </div>
+      <div class="version-actions">
+        <button type="button" class="small-button" id="check-updates">Check now</button>
+        <button type="button" class="primary-button" id="view-release">View releases</button>
+      </div>
+      <span class="muted" id="release-note" role="status" hidden></span>
+    </section>
     <section class="controls" aria-label="Project and filters">
       <div class="project-row">
         <span class="project-mark" aria-hidden="true"><svg class="project-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" stroke-linejoin="round"/></svg></span>

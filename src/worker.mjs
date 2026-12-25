@@ -1,6 +1,8 @@
 import { makeClient } from './gitlab.mjs'
+import { makeUpdateChecker } from './updates.mjs'
 
-export function activateWithClient(orca, client) {
+export function activateWithClient(orca, client, updateChecker = makeUpdateChecker()) {
+  orca.panels.handle('updates.check', updateChecker)
   orca.panels.handle('projects.list', (input, ctx) => client.projects(input, ctx.signal))
   orca.panels.handle('labels.list', (input, ctx) => client.labels(input, ctx.signal))
   orca.panels.handle('issues.list', (input, ctx) => client.issues(input, ctx.signal))
