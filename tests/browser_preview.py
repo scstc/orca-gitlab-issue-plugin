@@ -29,7 +29,12 @@ window.orca = {plugin:{request:async(name,input)=>{
   if(name==='updates.check') {
     if(window.delayUpdate) await new Promise(resolve=>{window.finishUpdate=resolve});
     if(window.updateFail) throw Error('private network diagnostics');
-    return {current:'%VERSION%',tag:window.latestTag};
+    return {current:'%VERSION%',tag:window.latestTag,canInstall:!window.localInstall};
+  }
+  if(name==='updates.install') {
+    if(window.delayInstall)await new Promise(resolve=>{window.finishInstall=resolve});
+    if(window.installError)throw Error('private CLI diagnostics');
+    return {status:window.installStatus};
   }
   if(name==='workspace.hint') {
     if(window.workspaceId==='slow')return new Promise(resolve=>{window.finishHint=()=>resolve({project:{id:51,name:'old/demo'}})});
@@ -181,6 +186,7 @@ def exercise_project_menu(browser, theme, width):
 def exercise_updates(page, theme, width):
     toggle = page.locator('#version-toggle')
     check = page.locator('#check-updates')
+    install = page.locator('#install-update')
     status = page.locator('#update-status')
     link = page.locator('#release-url')
     expect(page.locator('#version-panel')).to_be_hidden()
@@ -188,6 +194,7 @@ def exercise_updates(page, theme, width):
     assert page.evaluate('calls.filter(c=>c.name==="updates.check").map(c=>c.input)') == [{'manual': False}]
     toggle.click()
     expect(status).to_have_text('No newer release on GitHub.')
+    expect(install).to_be_hidden()
     expect(link).to_be_hidden()
     newer = 'v' + VERSION.rsplit('.', 1)[0] + '.' + str(int(VERSION.split('.')[-1]) + 10)
     page.evaluate('tag=>{window.latestTag=tag;window.delayUpdate=true}', newer)
@@ -200,8 +207,37 @@ def exercise_updates(page, theme, width):
     expect(status).to_have_text(f'Version {newer[1:]} is available.')
     url = 'https://github.com/scstc/orca-gitlab-issue-plugin/releases/tag/' + newer
     expect(link).to_have_value(url)
+    expect(install).to_have_text('Update to '+newer[1:])
+    assert page.evaluate('!calls.some(c=>c.name==="updates.install")')
     assert page.evaluate('links.length===0 && document.documentElement.scrollWidth<=innerWidth')
     page.screenshot(path=str(OUT / f'{VERSION}-fixture-updates-{theme}-{width}.png'),full_page=True)
+    page.locator('#new-issue').click()
+    install.click()
+    expect(page.locator('#install-note')).to_contain_text('Finish the current issue action')
+    assert page.evaluate('!calls.some(c=>c.name==="updates.install")')
+    page.get_by_role('button',name='Cancel action').click()
+    page.evaluate('window.delayInstall=true;window.installStatus="approval"')
+    install.click()
+    expect(install).to_be_disabled()
+    expect(check).to_be_disabled()
+    assert page.evaluate('calls.filter(c=>c.name==="updates.install").map(c=>c.input)')==[{'tag':newer,'confirmed':True}]
+    page.evaluate('window.delayInstall=false;window.finishInstall()')
+    expect(page.locator('#install-note')).to_contain_text('Orca needs your approval')
+    expect(install).to_be_enabled()
+    page.evaluate('window.installError=true')
+    install.click()
+    expect(page.locator('#install-note')).to_contain_text('Update not confirmed')
+    expect(page.locator('#install-note')).not_to_contain_text('private')
+    expect(install).to_be_hidden()
+    page.evaluate('window.installError=false;window.localInstall=true')
+    check.click()
+    expect(install).to_be_hidden()
+    expect(page.locator('#install-note')).to_contain_text('Local install')
+    page.evaluate('window.localInstall=false;window.installStatus="installed"')
+    check.click()
+    install.click()
+    expect(page.locator('#install-note')).to_contain_text('Installed '+newer[1:])
+    expect(install).to_be_hidden()
     link.click()
     assert link.evaluate('el=>el.selectionStart===0 && el.selectionEnd===el.value.length')
     page.evaluate('window.cancelOpen=true')

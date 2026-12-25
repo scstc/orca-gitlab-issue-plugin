@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process'
 import { findGit, glabEnvironment, makeClient } from './gitlab.mjs'
 import { GITLAB_ORIGIN } from './model.mjs'
-import { makeUpdateChecker } from './updates.mjs'
+import { makeInstaller, makeUpdateChecker } from './updates.mjs'
 
 export function gitlabPath(remote) {
   const { hostname, host } = new URL(GITLAB_ORIGIN)
@@ -54,6 +54,7 @@ export async function workspaceHint(host, client, signal, origin = readOrigin) {
 
 export function activateWithClient(orca, client, updateChecker = makeUpdateChecker()) {
   orca.panels.handle('updates.check', updateChecker)
+  orca.panels.handle('updates.install', makeInstaller(updateChecker))
   orca.panels.handle('projects.list', (input, ctx) => client.projects(input, ctx.signal))
   orca.panels.handle('labels.list', (input, ctx) => client.labels(input, ctx.signal))
   orca.panels.handle('issues.list', (input, ctx) => client.issues(input, ctx.signal))

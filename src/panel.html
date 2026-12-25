@@ -18,8 +18,13 @@
     <section id="version-panel" class="disclosure" aria-label="Plugin updates" hidden>
       <div class="version-row"><strong>GitLab Issues + Labels</strong><span id="installed-version" class="muted"></span></div>
       <div id="update-status" role="status" aria-live="polite">Checking GitHub…</div>
+      <div id="update-install" hidden>
+        <button type="button" class="primary-button" id="install-update">Update</button>
+        <div class="muted">Orca CLI will install this release from scstc/orca-gitlab-issue-plugin. The panel may reload.</div>
+      </div>
+      <span class="muted" id="install-note" role="status" hidden></span>
       <div id="update-guide" hidden>
-        <label for="release-url">In Orca, choose Add plugin → From a Git URL and paste this link.</label>
+        <label for="release-url">Manual install · Add plugin → From a Git URL</label>
         <input id="release-url" readonly>
       </div>
       <div class="version-actions">

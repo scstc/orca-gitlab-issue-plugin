@@ -60,6 +60,8 @@ h1 { min-width:0; font-size:18px; line-height:1.15; margin:0; font-weight:700; }
 #version-panel { margin-bottom:8px; font-size:12px; line-height:1.45; grid-template-columns:minmax(0,1fr); overflow-wrap:anywhere; }
 .version-row, .version-actions { display:flex; align-items:center; justify-content:space-between; gap:4px; flex-wrap:wrap; }
 #update-guide { color:var(--muted-ink); }
+#install-update { width:100%; margin-bottom:5px; }
+#install-note { font-weight:600; color:var(--ink); }
 #release-url { width:100%; margin-top:5px; border:1px solid var(--line); background:var(--panel-card); color:var(--ink); border-radius:5px; padding:6px; }
 .icon-button { display: grid; place-items: center; width: 30px; height: 30px; padding: 6px; flex: none; color: var(--muted-ink); }
 .icon-button svg { width: 17px; height: 17px; }

@@ -2,7 +2,7 @@ import { assert, mockHost, mountWorker, test } from 'orca/testing'
 import { findGit, findGlab, glabEnvironment, glabInvocation, makeClient, issueQuery, projectQuery } from './gitlab.mjs'
 import { activateWithClient, gitlabPath, workspaceHint } from './worker.mjs'
 import { issueMatches, labelColors, safeIssueUrl, localDay, schedule, isNewerRelease, releaseVersion } from './model.mjs'
-import { makeUpdateChecker } from './updates.mjs'
+import { makeInstaller, makeUpdateChecker } from './updates.mjs'
 
 const origin = 'http://223.112.233.194:8888'
 const params = { projectId: 7, state: 'opened', mine: false, search: '', label: '', page: 1 }
@@ -33,7 +33,7 @@ test('update requests are anonymous, fixed to this repository, cached and manual
   assert.equal(calls.length, 0)
   const result = await worker.request('updates.check', { manual: false }) as {current: string, tag: string}
   assert.ok(releaseVersion(result.current))
-  assert.deepEqual(result, { current: result.current, tag: '26.4.3.10' })
+  assert.deepEqual(result, { current: result.current, tag: '26.4.3.10', canInstall: false })
   assert.deepEqual(await worker.request('updates.check', { manual: false }), result)
   assert.equal(calls.length, 1)
   assert.equal(calls[0].url, 'https://api.github.com/repos/scstc/orca-gitlab-issue-plugin/releases/latest')
@@ -71,7 +71,73 @@ test('failed, rate-limited, draft, prerelease and malformed checks never offer a
     })
     const result = await checker({ manual: false }, { signal: new AbortController().signal })
     assert.ok(result.current)
-    assert.deepEqual(result, { current: result.current, tag: null })
+    assert.deepEqual(result, { current: result.current, tag: null, canInstall: false })
+  }
+})
+
+const installKey = 'scstc.simple-gitlab-issues'
+const installRoot = '/plugins/' + installKey + '/fixture-hash'
+const repo = 'https://github.com/scstc/orca-gitlab-issue-plugin'
+const listed = { pluginKey: installKey, version: '26.4.3+9', source: { kind:'git', url:repo, contentHash:'fixture-hash' } }
+const installRequest = { confirmed:true, tag:'26.4.3.10' }
+const verified = async () => ({ current:'26.4.3.9', tag:installRequest.tag })
+
+test('an explicit upgrade only installs the rechecked release and blocks concurrent clicks', async () => {
+  const calls: string[][] = []
+  let checked = false
+  const install = makeInstaller(async (input: {manual:boolean})=>{
+    checked = input.manual
+    return verified()
+  }, async (args:string[])=>{
+    calls.push(args)
+    return args[0]==='list' ? {ok:true,result:{plugins:[listed]}} :
+      {ok:true,result:{pluginKey:installKey,version:'26.4.3+10'}}
+  },installRoot)
+  const ctx = { signal:new AbortController().signal }
+  for (const input of [null, {tag:installRequest.tag}, {...installRequest,confirmed:false},
+    {...installRequest,tag:'26.4.3.10 --approve'}, {...installRequest,url:'https://other.invalid'}]) {
+    await assert.rejects(install(input,ctx))
+  }
+  assert.equal(checked,false)
+  const first = install(installRequest,ctx)
+  assert.deepEqual(await install(installRequest,ctx),{status:'busy'})
+  assert.deepEqual(await first,{status:'installed'})
+  assert.ok(checked)
+  assert.deepEqual(calls,[['list'],['install',repo+'/releases/tag/26.4.3.10']])
+})
+
+test('changed releases, local copies, mismatched Git sources and downgrades never trigger installation', async () => {
+  const calls:string[][]=[]
+  const ctx={signal:new AbortController().signal}
+  const run=async(args:string[])=>{calls.push(args);return {ok:true,result:{plugins:[listed]}}}
+  for(const tag of [null,'26.4.3.11','26.4.3.9','26.4.3.7']){
+    const install=makeInstaller(async()=>({tag,current:'26.4.3.9'}),run,installRoot)
+    const requested=tag==='26.4.3.11'||!tag?installRequest.tag:tag
+    assert.deepEqual(await install({tag:requested,confirmed:true},ctx),{status:'recheck'})
+  }
+  assert.deepEqual(await makeInstaller(verified,run,'/plugins/local.simple-gitlab-issues/hash')(installRequest,ctx),{status:'source'})
+  assert.equal(calls.length,0)
+  for (const source of [{kind:'local-path'},{url:'https://other.invalid'},{contentHash:'other'}]) {
+    const install=makeInstaller(verified,async(args:string[])=>{
+      calls.push(args)
+      return {ok:true,result:{plugins:[{...listed,source:{...listed.source,...source}}]}}
+    },installRoot)
+    assert.deepEqual(await install(installRequest,ctx),{status:'source'})
+  }
+  assert.deepEqual(calls,[['list'],['list'],['list']])
+})
+
+test('CLI permission prompts and unconfirmed updates never auto-approve or retry', async () => {
+  for(const status of ['approval','unknown','failed']){
+    const calls:string[][]=[]
+    const install=makeInstaller(verified,async(args:string[])=>{
+      calls.push(args)
+      if(args[0]==='list')return {ok:true,result:{plugins:[listed]}}
+      if(status==='unknown')throw new Error('private CLI output')
+      return {ok:false,error:{code:status==='approval'?'approval_required':'network',data:{command:'--approve'}}}
+    },installRoot)
+    assert.deepEqual(await install(installRequest,{signal:new AbortController().signal}),{status})
+    assert.deepEqual(calls,[['list'],['install',repo+'/releases/tag/26.4.3.10']])
   }
 })
 

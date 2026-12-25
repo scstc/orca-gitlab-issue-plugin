@@ -1,3 +1,9 @@
+# 26.4.3.9 verification record — 2026-12-25
+
+- Package `.orca/release/gitlab-issues-labels-26.4.3.9.zip`, manifest `26.4.3+9`, SHA-256 `d22a84362468dc0ea9dcf06b16118cf96eabcaee760b8d88f5fd93594cfe7232`. The extracted package passed Orca validation, inspection and checks. TypeScript and all 26 worker tests passed without skips.
+- The Windows CLI returned the active GitHub install at 26.4.3.4. A dry run used that installation's checker and the live GitHub release to select the 26.4.3.6 URL. The test intercepted the install command before execution and simulated a permission prompt.
+- Chromium verified the version button, draft guard, duplicate click prevention, approval message, uncertain result, local folder fallback and successful response with simulated updates in both themes. Project selection, workspace and issue management tests also passed. No actual self-replacement, native panel interaction, macOS or Linux CLI execution was tested.
+
 # 26.4.3.8 verification record — 2026-12-25
 
 - Package `.orca/release/gitlab-issues-labels-26.4.3.8.zip`, manifest `26.4.3+8`, SHA-256 `efa0298d001c1a1ee94c666e69d892f374ccc05bdb960c8b4a86a71642630ccf`. The extracted files passed Orca validation, inspection and checks. TypeScript and all 23 worker tests passed without skips.

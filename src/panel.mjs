@@ -26,10 +26,11 @@ function disclosure(button, content, open) { button.setAttribute('aria-expanded'
 function setupUpdates() {
   const toggle = $('version-toggle'), panel = $('version-panel'), check = $('check-updates')
   const status = $('update-status'), view = $('view-release'), link = $('release-url'), note = $('release-note')
-  let nextCheck = 0, releaseUrl = RELEASES_URL
+  const install = $('install-update'), installNote = $('install-note')
+  let nextCheck = 0, releaseUrl = RELEASES_URL, targetTag = null
   async function checkUpdates(manual) {
     if (check.disabled || (!manual && Date.now() < nextCheck)) return
-    check.disabled = true; note.hidden = true
+    check.disabled = true; install.disabled = true; note.hidden = true
     status.textContent = 'Checking GitHub…'
     nextCheck = Date.now() + 5 * 60_000
     try {
@@ -47,16 +48,61 @@ function setupUpdates() {
       $('version-label').textContent = newer ? 'Update available' : 'v' + current
       status.textContent = newer ? `Version ${latest} is available.` : 'No newer release on GitHub.'
       $('update-guide').hidden = !newer
+      targetTag = newer && result.canInstall ? result.tag : null
+      $('update-install').hidden = !targetTag
+      install.textContent = 'Update to ' + latest
+      installNote.hidden = !newer || Boolean(targetTag)
+      if (!installNote.hidden) installNote.textContent = 'Local install. Use the release link to install the GitHub version.'
       releaseUrl = newer ? `${RELEASES_URL}/tag/${result.tag}` : RELEASES_URL
       link.value = newer ? releaseUrl : ''
       view.textContent = newer ? 'View release' : 'View releases'
     } catch {
       status.textContent = 'Could not check GitHub. Try again later.'
-    } finally { check.disabled = false }
+    } finally { check.disabled = false; install.disabled = false }
   }
+  install.addEventListener('click', async e => {
+    if (!e.isTrusted || !targetTag || check.disabled || install.disabled) return
+    installNote.hidden = false
+    if (actions.active) {
+      installNote.textContent = 'Finish the current issue action before updating.'
+      return
+    }
+    const tag = targetTag
+    const sections = document.querySelectorAll('.header-actions, .controls, .results')
+    sections.forEach(section => { section.inert = true })
+    install.disabled = check.disabled = toggle.disabled = true
+    installNote.textContent = 'Verifying the release and updating with Orca CLI…'
+    let outcome
+    try {
+      const reply = await orca.plugin.request('updates.install', { tag, confirmed: true }, { timeoutMs: 65000 })
+      outcome = reply.status
+    } catch {
+      // A successful replacement may stop this worker before it can send its reply.
+      outcome = 'unknown'
+    } finally {
+      sections.forEach(section => { section.inert = false })
+      install.disabled = check.disabled = toggle.disabled = false
+    }
+    const messages = {
+      installed: 'Installed ' + releaseVersion(tag) + '. Reopen this panel if it has not reloaded.',
+      cli: 'Cannot reach Orca CLI. Use the manual install link below.',
+      source: 'The active GitHub installation could not be verified. Check Settings → Plugins.',
+      approval: 'Orca needs your approval. Use the manual install link below and review permissions.',
+      recheck: 'Could not verify this release. Check for updates again.',
+      failed: 'Orca could not install the release. Try the manual install link below.',
+      busy: 'An update is already running.',
+      cancelled: 'Update cancelled before installation.',
+      unknown: 'Update not confirmed. Check the installed version in Settings → Plugins before retrying.'
+    }
+    installNote.textContent = messages[outcome] || messages.unknown
+    if (outcome === 'installed' || outcome === 'unknown') {
+      $('update-install').hidden = true
+      targetTag = null
+    }
+  })
   toggle.addEventListener('click', () => disclosure(toggle, panel, panel.hidden))
   panel.addEventListener('keydown', e => {
-    if (e.key === 'Escape') { disclosure(toggle, panel, false); toggle.focus() }
+    if (e.key === 'Escape' && !toggle.disabled) { disclosure(toggle, panel, false); toggle.focus() }
   })
   check.addEventListener('click', () => void checkUpdates(true))
   link.addEventListener('focus', () => link.select())

@@ -1,6 +1,8 @@
-# GitLab Issues + Labels · 26.4.3.8
+# GitLab Issues + Labels · 26.4.3.9
 
 独立的 Orca 插件，非 Orca 官方插件。本地安装标识为 `local.simple-gitlab-issues`。面向使用公司 GitLab 的 Windows、macOS 和 Linux 用户，三种系统使用同一个包，无需安装 npm 依赖。
+
+26.4.3.9 为从 GitHub 安装的插件增加 **Update to 版本号** 按钮。点击后通过本机 Orca CLI 安装对应版本，保留手动安装链接。
 
 26.4.3.8 打开面板或切换 Orca 本地工作区时，优先按当前仓库的 GitLab `origin` 完整路径选择项目并加载 Issue。
 
@@ -18,7 +20,7 @@
 
 26.4.3.2 修复后台进程被回收后打开标签、详情、编辑和指派时出现的项目校验错误。保存标签前会重新读取 Issue，发现标签已变动时停止保存，保留当前选择供核对。请关闭编辑器并重新打开，按最新标签重新选择。
 
-本版分支为 `26.4.3`，发布包为 `gitlab-issues-labels-26.4.3.8.zip`。Orca 清单显示为 `26.4.3+8`。最后一位是构建号，SemVer 排序会忽略它。插件自行逐段比较四个数字，能识别 `26.4.3.10` 比 `26.4.3.9` 更新。
+本版分支为 `26.4.3`，发布包为 `gitlab-issues-labels-26.4.3.9.zip`。Orca 清单显示为 `26.4.3+9`。最后一位是构建号，SemVer 排序会忽略它。插件自行逐段比较四个数字，能识别 `26.4.3.10` 比 `26.4.3.9` 更新。
 
 0.2.1：关闭/重开前重新只读校验项目 membership、Issue IID、标题和状态，恢复 Orca 空闲回收 worker 后丢失的内存校验记录；目标变化时停止，请求用户刷新确认，目标已达状态时不重复写入。未扩大权限或写入范围。
 
@@ -32,11 +34,12 @@ Git 安装可在 Orca 的 Settings → Plugins → Add plugin → From a Git URL
 
 ### 检查与安装更新
 
-使用 26.4.3.3 或更早版本时，先从 [GitHub Releases](https://github.com/scstc/orca-gitlab-issue-plugin/releases) 手动升级到 26.4.3.4 或更高版本。四段发布号可能使 Git 安装固定到某次提交，固定到提交的安装执行 `orca plugin update` 不会跟随分支。
+26.4.3.4 开始提供更新提醒。要使用升级按钮，请先通过 Git URL 安装 [GitHub Releases](https://github.com/scstc/orca-gitlab-issue-plugin/releases) 的 26.4.3.9 或更高版本。使用本地文件夹安装时只能手动更新，切换到 GitHub 来源时请停用重复的本地副本。
 
 1. 打开面板时，插件在后台检查 GitHub 最新正式发布。发现新版后，左上角 **Issues** 会出现红点和 **Update available**。点击标题即可查看当前版本和可用版本。
-2. 点击 **View release** 查看发布说明。点击链接输入框可全选地址，按 Ctrl+C 或 ⌘C 复制。在 Orca 的 **Settings → Plugins → Add plugin → From a Git URL** 中粘贴，核对版本、发布者和权限后确认安装。插件不会自动下载安装。
-3. 如需立即复查，点击 **Check now**。自动检查的成功结果在内存中缓存 6 小时，失败后缓存 5 分钟，到期后再次显示面板时复查。后台进程重启会清空其缓存。GitHub 不可用时仍可使用 GitLab 功能。
+2. 点击 **View release** 查看发布说明。结束当前 Issue 编辑或提交后，点击 **Update to 版本号** 即开始升级，面板可能重新加载。若未收到明确结果，请先在 **Settings → Plugins** 核对版本。
+3. 如果 Orca 要求重新授权或找不到 CLI，可点击链接框全选地址，按 Ctrl+C 或 ⌘C 复制。在 Orca 的 **Settings → Plugins → Add plugin → From a Git URL** 粘贴，核对版本、发布者和权限后确认。
+4. 如需立即复查，点击 **Check now**。自动检查的成功结果在内存中缓存 6 小时，失败后缓存 5 分钟，到期后再次显示面板时复查。后台进程重启会清空其缓存。GitHub 不可用时仍可使用 GitLab 功能。
 
 ### macOS 和 Linux
 
@@ -92,6 +95,8 @@ Windows 优先从 Program Files 和 Local AppData 常见安装目录查找 `glab
 - New 新建 Issue，标题必填，描述、现有项目标签和成员可选。界面单次只展开一个操作，取消或提交后恢复列表控制。提交进行中禁用重复操作；失败保留输入/选择，不会自动重试；响应成功后刷新当前筛选列表。请求超时或结果不确定时，先检查 GitLab 再手动重试。GitLab Free 可能只接受一名负责人，若响应和期望不同会提示；服务端权限决定能否编辑。截止日期与里程碑在列表和详情均可查看，编辑请使用 GitLab。
 
 ## 数据与权限（请在批准新版前阅读）
+
+只有点击升级按钮才会调用本机 Orca CLI。后台重新查询最新正式版，使用 `plugin list` 核对 Git 安装来源、版本和内容哈希，再用 `plugin install` 指定本仓库的版本链接。固定到提交的安装执行 `plugin update` 可能保持原版本。插件不传入 `--approve`，不会代替用户批准新权限。命令直接执行，不经过 shell，不会向终端输入文字。
 
 工作区匹配使用 Orca 提供的本地工作区目录，在后台只读执行 `git config --local --no-includes --get remote.origin.url`。该命令不连接远端。插件不会把原始远端地址或本地目录发到面板、GitHub 或日志。GitLab 搜索沿用当前用户的 glab 登录，只发送项目查询条件。建议使用 SSH 或 Git 凭据管理器，避免在远端地址中放入凭据。
 
