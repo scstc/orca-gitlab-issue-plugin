@@ -1,3 +1,9 @@
+# 26.4.3.8 verification record — 2026-12-25
+
+- Package `.orca/release/gitlab-issues-labels-26.4.3.8.zip`, manifest `26.4.3+8`, SHA-256 `efa0298d001c1a1ee94c666e69d892f374ccc05bdb960c8b4a86a71642630ccf`. The extracted files passed Orca validation, inspection and checks. TypeScript and all 23 worker tests passed without skips.
+- The packaged worker read five local repository origins from paths identified by Orca CLI. With simulated focus and real read-only GitLab membership queries, all five matched their full namespace and project paths. Both SSH URL forms were present. No GitLab writes were performed.
+- Chromium simulated opening a workspace, switching during a pending response, repeated events for one workspace, manual selection, a non-matching workspace and a switch with an unsaved draft. The picker, issue and management regression scenarios also passed in light and dark themes. Native Orca focus events and macOS were not exercised.
+
 # 26.4.3.7 verification record — 2026-12-25
 
 - Package `.orca/release/gitlab-issues-labels-26.4.3.7.zip`, manifest `26.4.3+7`, SHA-256 `6151b988a74ea57594043c7a1a60ce79d457a988e549f46ba8094814baf9eb92`. The extracted files passed Orca validation, inspection and checks. TypeScript and all 20 worker tests passed without skips.

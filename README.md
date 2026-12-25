@@ -1,6 +1,8 @@
-# GitLab Issues + Labels · 26.4.3.7
+# GitLab Issues + Labels · 26.4.3.8
 
 独立的 Orca 插件，非 Orca 官方插件。本地安装标识为 `local.simple-gitlab-issues`。面向使用公司 GitLab 的 Windows、macOS 和 Linux 用户，三种系统使用同一个包，无需安装 npm 依赖。
+
+26.4.3.8 打开面板或切换 Orca 本地工作区时，优先按当前仓库的 GitLab `origin` 完整路径选择项目并加载 Issue。
 
 26.4.3.7 合并项目搜索和选择。点击项目框直接展开列表，在同一个框内输入关键词筛选，选中后显示项目路径。
 
@@ -16,7 +18,7 @@
 
 26.4.3.2 修复后台进程被回收后打开标签、详情、编辑和指派时出现的项目校验错误。保存标签前会重新读取 Issue，发现标签已变动时停止保存，保留当前选择供核对。请关闭编辑器并重新打开，按最新标签重新选择。
 
-本版分支为 `26.4.3`，发布包为 `gitlab-issues-labels-26.4.3.7.zip`。Orca 清单显示为 `26.4.3+7`。最后一位是构建号，SemVer 排序会忽略它。插件自行逐段比较四个数字，能识别 `26.4.3.10` 比 `26.4.3.9` 更新。
+本版分支为 `26.4.3`，发布包为 `gitlab-issues-labels-26.4.3.8.zip`。Orca 清单显示为 `26.4.3+8`。最后一位是构建号，SemVer 排序会忽略它。插件自行逐段比较四个数字，能识别 `26.4.3.10` 比 `26.4.3.9` 更新。
 
 0.2.1：关闭/重开前重新只读校验项目 membership、Issue IID、标题和状态，恢复 Orca 空闲回收 worker 后丢失的内存校验记录；目标变化时停止，请求用户刷新确认，目标已达状态时不重复写入。未扩大权限或写入范围。
 
@@ -78,7 +80,8 @@ Windows 优先从 Program Files 和 Local AppData 常见安装目录查找 `glab
 ## 使用
 
 - 点击文件夹旁的项目框，在框内输入项目名，停顿 300 毫秒后自动搜索。点击结果，或用 ↑ ↓ 选中后按回车切换项目。按 Esc 或点击框外保留原项目。清空关键词可恢复项目列表，点击 **More projects** 加载下一页，点击 **Clear selection** 取消当前项目选择。下方 **Search issues** 单独筛选当前项目的 Issue。
-- 首次打开时，插件尝试按当前工作区名称匹配唯一项目。SDK 无法读取 Git remote，请核对同名项目的路径。
+- 打开面板或切换本地工作区时，插件用 Git 读取当前目录所属仓库的 `origin`，按项目名搜索最多 5 页成员项目，再核对完整群组、子群组和项目路径。匹配成功时显示 **Matched GitLab remote**。支持公司 GitLab HTTP 和 SSH 地址，包括 `git@主机:群组/项目.git` 写法。
+- 未安装 Git 或未读到 `origin` 时，沿用工作区名称唯一匹配，并提示核对。其他站点、未匹配到的仓库或远程工作区可手选项目。手选只在切换工作区或重新打开面板后重置。正在编辑或提交时，插件等操作结束后再跟随最新工作区。
 - 列表左上角可切换 List、Schedule 和 Milestones。Schedule 依次列出逾期、今天、接下来 7 天、以后、无截止日期和已关闭。按本机日历日计算，跨天后刷新即可更新。Milestones 按里程碑分组。点击组名折叠或展开，每组数字和 loaded 只统计已加载的匹配项，Load more 会合并后续结果。
 - 右侧排序可选择最近更新、最久未更新、最新创建、最早创建。排序作用于 GitLab 查询的所有页，组内沿用所选顺序。
 - Open / Closed / All 切换状态。Filters 可按负责人、截止时间和标签组合筛选。Assigned to me 与 Unassigned 互斥，截止时间仅筛选未关闭事项，选择 Closed 会清除这一条件。点击条件标签可单独移除，Clear filters 一次清除多个条件，保留搜索和状态。
@@ -89,6 +92,8 @@ Windows 优先从 Program Files 和 Local AppData 常见安装目录查找 `glab
 - New 新建 Issue，标题必填，描述、现有项目标签和成员可选。界面单次只展开一个操作，取消或提交后恢复列表控制。提交进行中禁用重复操作；失败保留输入/选择，不会自动重试；响应成功后刷新当前筛选列表。请求超时或结果不确定时，先检查 GitLab 再手动重试。GitLab Free 可能只接受一名负责人，若响应和期望不同会提示；服务端权限决定能否编辑。截止日期与里程碑在列表和详情均可查看，编辑请使用 GitLab。
 
 ## 数据与权限（请在批准新版前阅读）
+
+工作区匹配使用 Orca 提供的本地工作区目录，在后台只读执行 `git config --local --no-includes --get remote.origin.url`。该命令不连接远端。插件不会把原始远端地址或本地目录发到面板、GitHub 或日志。GitLab 搜索沿用当前用户的 glab 登录，只发送项目查询条件。建议使用 SSH 或 Git 凭据管理器，避免在远端地址中放入凭据。
 
 Orca 插件 SDK 不提供内置 GitLab 连接/Issue API，也不允许 HTML panel 直接联网。插件通过受支持的 `orca.plugin.request` 与已有 **trusted-worker** 通信。此执行级别是拥有本机用户账户访问权限的独立 Node 进程，而非由 Orca 强制限制 HTTP GET 的沙箱。额外的 Orca 能力仍仅为 `workspace:read`（尝试在本地上下文匹配项目）。没有 `terminal:send`、storage、secrets 或 Orca 工作区写能力。
 

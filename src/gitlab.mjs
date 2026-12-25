@@ -41,13 +41,22 @@ function executableFile(candidate) {
 
 // A GUI launch may omit Homebrew and user installation directories from PATH.
 export function findGlab(env = process.env, resolveFile = executableFile, platform = process.platform) {
+  return findTool('glab', env, resolveFile, platform)
+}
+
+export function findGit(env = process.env, resolveFile = executableFile, platform = process.platform) {
+  return findTool('git', env, resolveFile, platform)
+}
+
+function findTool(tool, env, resolveFile, platform) {
   const windows = platform === 'win32'
   const path = windows ? win32 : posix
-  const executable = windows ? 'glab.exe' : 'glab'
+  const executable = windows ? tool + '.exe' : tool
+  const install = tool === 'git' ? ['Git', 'cmd'] : ['glab']
   const directories = windows ? [
-    env.ProgramFiles && win32.join(env.ProgramFiles, 'glab'),
-    env['ProgramFiles(x86)'] && win32.join(env['ProgramFiles(x86)'], 'glab'),
-    env.LOCALAPPDATA && win32.join(env.LOCALAPPDATA, 'Programs', 'glab'),
+    env.ProgramFiles && win32.join(env.ProgramFiles, ...install),
+    env['ProgramFiles(x86)'] && win32.join(env['ProgramFiles(x86)'], ...install),
+    env.LOCALAPPDATA && win32.join(env.LOCALAPPDATA, 'Programs', ...install),
     ...(env.Path || env.PATH || '').split(';')
   ] : [
     ...(platform === 'darwin' ? ['/opt/homebrew/bin', '/usr/local/bin', '/opt/local/bin'] : ['/usr/local/bin']),

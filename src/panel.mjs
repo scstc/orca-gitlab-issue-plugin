@@ -8,6 +8,7 @@ const periods = new Map([...Array.from(els.due.options).slice(1).map(o => [o.val
 const state = { projects: [], selectedProject: null, get projectId() { return this.selectedProject?.id ?? null }, projectPage: null, projectSearch: '', labels: new Map(), projectLabels: new Set(), issues: [], next: null, issueState: 'opened', search: '', label: '', linkStatus: '', projectLoading: false, issueLoading: false, issueError: '', labelWarning: '' }
 let projectRun = 0, issueRun = 0, labelRun = 0
 let projectAbort, issueAbort, labelAbort
+let workspaceId, workspacePending = false
 const request = (name, input, signal) => orca.plugin.request(name, input, { signal, timeoutMs: 65000 })
 const message = error => {
   const text = String(error?.message || '')
@@ -252,6 +253,10 @@ function renderIssues() {
 }
 function updateControls() {
   const locked = Boolean(actions.active)
+  if (workspacePending && !locked) {
+    workspacePending = false
+    queueMicrotask(followWorkspace)
+  }
   els.refresh.disabled = state.projectLoading || state.issueLoading || locked
   els['new-issue'].disabled = !state.projectId || state.projectLoading || state.issueLoading || locked
   for (const control of document.querySelectorAll('.controls button,.controls input,.controls select')) control.disabled = locked
@@ -407,5 +412,37 @@ els.label.addEventListener('change', () => { state.label = els.label.value; void
 els.more.addEventListener('click', () => void loadIssues(true))
 setupUpdates()
 renderIssues()
-const hint = await request('workspace.hint', undefined).catch(() => null)
-if (!projectRun) await loadProjects(hint?.name || '', 1, hint?.name)
+async function followWorkspace() {
+  if (actions.active) {
+    workspacePending = true
+    projectNote('Workspace changed · finish the current action to switch projects.')
+    return
+  }
+  closeProjects()
+  const run = ++projectRun
+  projectAbort?.abort()
+  projectAbort = new AbortController()
+  state.projects = []; state.projectSearch = ''; state.projectPage = null
+  state.projectLoading = true
+  projectNote('Matching workspace…', 'loading')
+  void chooseProject(null)
+  const hint = await request('workspace.hint', undefined, projectAbort.signal).catch(() => null)
+  // Typing in the picker or moving to another workspace supersedes this lookup.
+  if (run !== projectRun) return
+  if (!hint?.project) return loadProjects(hint?.name || '', 1, hint?.name)
+  state.projectLoading = false
+  state.projects = [hint.project]
+  state.projectSearch = hint.project.name.split('/').at(-1)
+  projectNote('Matched GitLab remote', 'match')
+  await chooseProject(hint.project.id)
+}
+
+// Orca replays the current context on subscription, including terminal-only changes.
+orca.on?.('workspace.changed', ({ context }) => {
+  const id = context?.workspaceId ?? null
+  const initial = workspaceId === undefined
+  if (id === workspaceId) return
+  workspaceId = id
+  if (!initial) void followWorkspace()
+})
+void followWorkspace()

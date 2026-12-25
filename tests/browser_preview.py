@@ -31,7 +31,12 @@ window.orca = {plugin:{request:async(name,input)=>{
     if(window.updateFail) throw Error('private network diagnostics');
     return {current:'%VERSION%',tag:window.latestTag};
   }
-  if(name==='workspace.hint') return {name:window.noMatch?'':'example'};
+  if(name==='workspace.hint') {
+    if(window.workspaceId==='slow')return new Promise(resolve=>{window.finishHint=()=>resolve({project:{id:51,name:'old/demo'}})});
+    if(window.workspaceId==='remote')return {project:{id:8,name:'team/sub/example'}};
+    if(window.workspaceId==='outside')return {name:''};
+    return {name:window.noMatch?'':'example'};
+  }
   if(name==='projects.list') {
     if(window.noMatch) return {items:Array.from({length:30},(_,i)=>({id:i+1,name:'demo/'+(i===1?'long-project-name-for-checking-narrow-sidebars':'project-'+(i+1))})),nextPage:2};
     if(window.missingGlab) throw Error('GitLab CLI not found on macOS. Install it with brew install glab or check the executable path, then restart Orca. sensitive detail');
@@ -76,6 +81,11 @@ window.orca = {plugin:{request:async(name,input)=>{
   }
   throw Error('Unexpected fixture request');
 }},shell:{openExternal:async url=>{window.links.push(url);return {opened:!window.cancelOpen}}}};
+window.orca.on=(name,callback)=>{
+  if(name!=='workspace.changed')return;
+  window.switchWorkspace=id=>{window.workspaceId=id;callback({context:{workspaceId:id}})};
+  window.switchWorkspace(window.startWorkspace||'initial');
+};
 document.addEventListener('DOMContentLoaded',()=>{document.documentElement.classList.add(theme);for (const [key,val] of Object.entries(tokens)) document.documentElement.style.setProperty('--orca-'+key,val);document.querySelector('footer').textContent='TEST FIXTURE · Synthetic data / theme tokens';});
 """
 
@@ -86,6 +96,47 @@ def route_asset(route):
         return route.abort()
     path = ROOT / 'src' / name
     route.fulfill(status=200, body=path.read_bytes(), content_type=mimetypes.guess_type(path)[0] or 'text/javascript')
+
+
+def exercise_workspace(browser):
+    page=browser.new_page(viewport={'width':320,'height':760}, color_scheme='dark')
+    page.route('http://fixture.local/**',route_asset)
+    page.add_init_script("window.startWorkspace='remote';"+FIXTURE.replace('%VERSION%',VERSION).replace('%THEME%','dark'))
+    errors=[]
+    page.on('pageerror',lambda error:errors.append(str(error)))
+    page.goto('http://fixture.local/panel.html')
+    field=page.locator('#project-search')
+    expect(field).to_have_value('team/sub/example')
+    expect(page.locator('#project-note')).to_have_text('Matched GitLab remote')
+    expect(page.locator('.issue')).to_have_count(2)
+    assert page.evaluate('calls.filter(c=>c.name==="issues.list").at(-1).input.projectId')==8
+    page.screenshot(path=str(OUT / f'{VERSION}-fixture-workspace.png'))
+    page.evaluate('switchWorkspace("remote")')
+    assert page.evaluate('calls.filter(c=>c.name==="workspace.hint").length')==1
+    page.evaluate('switchWorkspace("slow");switchWorkspace("initial")')
+    expect(field).to_have_value('demo/example')
+    page.evaluate('finishHint()')
+    expect(field).to_have_value('demo/example')
+    page.get_by_role('button',name='New issue',exact=True).click()
+    draft=page.locator('.action-editor').get_by_role('textbox',name='Title',exact=True)
+    draft.fill('Unsaved local draft')
+    page.evaluate('switchWorkspace("remote")')
+    expect(field).to_have_value('demo/example')
+    expect(draft).to_have_value('Unsaved local draft')
+    page.get_by_role('button',name='Cancel action').click()
+    expect(field).to_have_value('team/sub/example')
+    page.evaluate('switchWorkspace("outside")')
+    expect(field).to_have_value('')
+    expect(page.locator('.issue')).to_have_count(0)
+    page.evaluate('switchWorkspace("slow")')
+    field.fill('another')
+    page.locator('#project-8').click()
+    page.evaluate('finishHint();switchWorkspace("slow")')
+    expect(field).to_have_value('demo/another')
+    assert page.evaluate('writes.length')==0
+    assert not errors,errors
+    page.close()
+    print('PASS: remote selection, workspace changes, stale responses, manual selection and draft retention')
 
 
 def exercise_project_menu(browser, theme, width):
@@ -333,6 +384,7 @@ with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
     except Exception:
         browser = p.chromium.launch(headless=True, channel='chrome')
+    exercise_workspace(browser)
     for theme in ['light', 'dark']:
       for width in [1037, 250]:
         exercise_project_menu(browser, theme, width)

@@ -1,6 +1,6 @@
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
-import { findGlab, glabEnvironment, glabInvocation, makeClient, issueQuery, projectQuery } from './gitlab.mjs'
-import { activateWithClient } from './worker.mjs'
+import { findGit, findGlab, glabEnvironment, glabInvocation, makeClient, issueQuery, projectQuery } from './gitlab.mjs'
+import { activateWithClient, gitlabPath, workspaceHint } from './worker.mjs'
 import { issueMatches, labelColors, safeIssueUrl, localDay, schedule, isNewerRelease, releaseVersion } from './model.mjs'
 import { makeUpdateChecker } from './updates.mjs'
 
@@ -139,6 +139,60 @@ test('rejects arbitrary method, endpoint, host and malicious project/page inputs
   assert.equal(safeIssueUrl('https://bad.invalid/x/-/issues/12', 12), null)
   assert.equal(safeIssueUrl(`${origin}/demo/test/-/issues/13`, 12), null)
   assert.equal(safeIssueUrl(raw.web_url, 12), raw.web_url)
+})
+
+test('workspace discovery accepts company remotes only and preserves subgroup paths', () => {
+  const hostname = new URL(origin).hostname
+  for (const start of [origin+'/', 'git@'+hostname+':', 'ssh://git@'+hostname+':8889/']) {
+    assert.equal(gitlabPath(start+'org/sub-group/repo.name.git/'), 'org/sub-group/repo.name')
+    assert.equal(gitlabPath(start+'org/repo'), 'org/repo')
+  }
+  for (const url of ['https://github.com/org/repo.git', origin+'@other.invalid/org/repo', origin+'/repo',
+    origin+'/org/../repo',origin+'/org/repo?x=1',origin+'/org/%2frepo',origin+'/org/repo\nextra']) {
+    assert.equal(gitlabPath(url), null)
+  }
+  assert.equal(findGit({ProgramFiles:'C:\\Program Files'}, (p:string)=>p, 'win32'), 'C:\\Program Files\\Git\\cmd\\git.exe')
+  assert.equal(findGit({}, (p:string)=>p==='/usr/bin/git'?p:null, 'darwin'), '/usr/bin/git')
+})
+
+test('the focused local origin selects the exact member project even on a later page', async () => {
+  const host = { call: async (name: string) => name === 'workspace.readContext' ? {workspaceId:'current'} :
+    {workspaces:[{id:'other',path:'/other'}, {id:'current',project:'custom-name',hostId:'local',path:'/nested/worktree'}]} }
+  const paths: string[] = []
+  const client = makeClient(async (endpoint: string) => {
+    paths.push(endpoint)
+    if (endpoint.includes('/labels?')) return []
+    if (endpoint.includes('page=2&')) return [{id:82,path_with_namespace:'team/sub/demo'}]
+    return Array.from({length:30},(_,i)=>({id:i+1,path_with_namespace:'other'+i+'/demo'}))
+  })
+  const signal = new AbortController().signal
+  const directories: string[] = []
+  const result = await workspaceHint(host,client,signal,async (path:string)=>{
+    directories.push(path)
+    return origin+'/team/sub/demo.git'
+  })
+  assert.deepEqual(directories,['/nested/worktree'])
+  assert.deepEqual(result,{project:{id:82,name:'team/sub/demo'}})
+  assert.equal(paths.length,2)
+  assert.ok(paths.every(path=>path.startsWith('projects?membership=true') && path.includes('search=demo')))
+  await client.labels({projectId:82},signal)
+})
+
+test('other hosts, non-company origins and inaccessible namespaces never select same-name projects', async () => {
+  const row={id:'focused',project:'demo',path:'/local',hostId:'ssh:other'}
+  const host={call:async(name:string)=>name==='workspace.readContext'?{workspaceId:'focused'}:{workspaces:[row]}}
+  const signal=new AbortController().signal
+  let reads=0, queries=0
+  const client=makeClient(async()=>{queries++;return [{id:7,path_with_namespace:'other/demo'}]})
+  const other=async()=>{reads++;return 'https://github.com/team/demo.git'}
+  assert.deepEqual(await workspaceHint(host,client,signal,other),{name:''})
+  assert.equal(reads,0)
+  row.hostId='local'
+  assert.deepEqual(await workspaceHint(host,client,signal,other),{name:''})
+  assert.equal(queries,0)
+  assert.deepEqual(await workspaceHint(host,client,signal,async()=>origin+'/team/demo.git'),{name:''})
+  assert.equal(queries,1)
+  assert.deepEqual(await workspaceHint(host,client,signal,async()=>null),{name:'demo'})
 })
 
 test('worker scans later pages for a label, forwards only display fields, and preserves GitLab state/scope', async () => {
