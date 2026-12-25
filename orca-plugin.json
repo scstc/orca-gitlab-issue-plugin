@@ -2,10 +2,10 @@
   "manifestVersion": 2,
   "id": "simple-gitlab-issues",
   "name": "GitLab Issues + Labels",
-  "version": "26.4.3+4",
+  "version": "26.4.3+5",
   "description": "Explore GitLab issues by deadline and milestone, track task progress and manage issues with your local glab login.",
   "engines": {
-    "orca": ">=1.4.247"
+    "orca": ">=1.4.274"
   },
   "execution": "trusted-worker",
   "pluginApi": 1,
@@ -15,7 +15,11 @@
       {
         "id": "simple-gitlab-issues",
         "title": "GitLab Issues + Labels",
-        "icon": "flag",
+        "icon": {
+          "path": "M202.83 90.73 l-0.27 -0.69 -26.14 -68.22 a6.81 6.81 0 0 0 -2.69 -3.24 7 7 0 0 0 -8 0.43 7 7 0 0 0 -2.32 3.52 l-17.65 54 H74.29 l-17.65 -54 A6.86 6.86 0 0 0 54.32 19 a7 7 0 0 0 -8 -0.43 6.87 6.87 0 0 0 -2.69 3.24 L17.44 90 l-0.26 0.69 a48.54 48.54 0 0 0 16.1 56.1 l0.09 0.07 0.24 0.17 39.82 29.82 19.7 14.91 12 9.06 a8.07 8.07 0 0 0 9.76 0 l12 -9.06 19.7 -14.91 40.06 -30 0.1 -0.08 A48.56 48.56 0 0 0 202.83 90.73 Z",
+          "viewBox": "0 0 220 220",
+          "mode": "fill"
+        },
         "entry": "src/panel.html",
         "ui": "html"
       }

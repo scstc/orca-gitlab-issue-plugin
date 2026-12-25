@@ -1,3 +1,10 @@
+# 26.4.3.5 verification record — 2026-12-25
+
+- Package `.orca/release/gitlab-issues-labels-26.4.3.5.zip`, manifest `26.4.3+5`, SHA-256 `f922bffa9e8e57da353ff46573cf76270d5dfd0fe2ef8dbe320689904362bbef`. The ten extracted files passed Orca validation, inspection and checks. The packaged source files match 26.4.3.4.
+- TypeScript and all 20 worker tests passed with no skips. After an unsuccessful first request, a manual retry returned GitHub's published tag `26.4.3.4` before release.
+- Chrome rendered the sidebar mark at 18 px on light and dark backgrounds. A canvas comparison at 4× scale showed identical alpha values to the official monochrome GitLab mark after cropping the surrounding padding.
+- Orca 1.4.322 reported the updated local panel as running with the custom filled path registered in `iconPath`. The preview was rendered separately from the native sidebar.
+
 # 26.4.3.4 verification record — 2026-12-25
 
 - Package `.orca/release/gitlab-issues-labels-26.4.3.4.zip`, manifest `26.4.3+4`, SHA-256 `1c1321ad66f703afb7554791b6971e5e99906adc5ac655d114dca19ee01de3fb`. Orca validated, inspected and checked the ten extracted files. The capability list is unchanged.

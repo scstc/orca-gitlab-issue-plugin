@@ -1,6 +1,8 @@
-# GitLab Issues + Labels · 26.4.3.4
+# GitLab Issues + Labels · 26.4.3.5
 
 独立的 Orca 插件，非 Orca 官方插件。本地安装标识为 `local.simple-gitlab-issues`。面向使用公司 GitLab 的 Windows、macOS 和 Linux 用户，三种系统使用同一个包，无需安装 npm 依赖。
+
+26.4.3.5 将侧栏旗帜替换为 [GitLab 官方单色 Tanuki 标志](https://about.gitlab.com/images/press/gitlab-logo-600-rgb.svg)，颜色跟随 Orca 主题。插件由社区独立开发。
 
 26.4.3.4 增加 GitHub 新版本提醒。点击面板左上角的 **Issues** 查看版本、手动检查更新或打开发布页。
 
@@ -10,7 +12,7 @@
 
 26.4.3.2 修复后台进程被回收后打开标签、详情、编辑和指派时出现的项目校验错误。保存标签前会重新读取 Issue，发现标签已变动时停止保存，保留当前选择供核对。请关闭编辑器并重新打开，按最新标签重新选择。
 
-本版分支为 `26.4.3`，发布包为 `gitlab-issues-labels-26.4.3.4.zip`。Orca 清单显示为 `26.4.3+4`。最后一位是构建号，SemVer 排序会忽略它。插件自行逐段比较四个数字，能识别 `26.4.3.10` 比 `26.4.3.9` 更新。
+本版分支为 `26.4.3`，发布包为 `gitlab-issues-labels-26.4.3.5.zip`。Orca 清单显示为 `26.4.3+5`。最后一位是构建号，SemVer 排序会忽略它。插件自行逐段比较四个数字，能识别 `26.4.3.10` 比 `26.4.3.9` 更新。
 
 0.2.1：关闭/重开前重新只读校验项目 membership、Issue IID、标题和状态，恢复 Orca 空闲回收 worker 后丢失的内存校验记录；目标变化时停止，请求用户刷新确认，目标已达状态时不重复写入。未扩大权限或写入范围。
 
@@ -20,7 +22,7 @@
 
 Git 安装可在 Orca 的 Settings → Plugins → Add plugin → From a Git URL 中粘贴 `https://github.com/scstc/orca-gitlab-issue-plugin`，检查发布者 `scstc`、解析出的提交和权限后确认。Git 安装与本地文件夹安装共用下方的 glab 环境要求。
 
-需要 Orca **1.4.247** 或更新版本。在运行 Orca 插件的电脑上安装 GitLab CLI，使用个人账号登录并确认能访问公司 GitLab。若通过 ZIP 安装，请先解压，选择**直接包含 `orca-plugin.json` 的 `orca-gitlab-issue-plugin` 文件夹**。
+自定义侧栏图标需要 Orca **1.4.274** 或更新版本。Orca 1.4.247 至 1.4.273 可以继续使用 [26.4.3.4](https://github.com/scstc/orca-gitlab-issue-plugin/releases/tag/26.4.3.4)。在运行 Orca 插件的电脑上安装 GitLab CLI，使用个人账号登录并确认能访问公司 GitLab。若通过 ZIP 安装，请先解压，选择**直接包含 `orca-plugin.json` 的 `orca-gitlab-issue-plugin` 文件夹**。
 
 ### 检查与安装更新
 
@@ -67,7 +69,7 @@ Windows 优先从 Program Files 和 Local AppData 常见安装目录查找 `glab
 
 ### Local folder 提示「orca-plugin.json 无效」
 
-在解压后的插件目录运行 `orca --version` 和 `orca plugin validate . --json`，保存错误中的 `code` / `errors`（无需提供认证信息），并核对 `orca-plugin.json` 在文件夹根部、文件名没有 `.txt` 后缀。现版清单为 UTF-8 无 BOM、manifestVersion 2、pluginApi 1、由本地来源推导 publisher，路径均相对。官方 format 2 需 Orca ≥1.4.245，省略 publisher 与 HTML panel UI 字段需 ≥1.4.246，worker 的 `workspace.list` API 1.3 需 ≥1.4.247，故将旧版过严的 ≥1.4.279 降至 ≥1.4.247。未知同事 Orca 版本和错误详情，无法断言原故障仅由版本引起；此包已在当前版本对解压后的副本验证。
+在解压后的插件目录运行 `orca --version` 和 `orca plugin validate . --json`，保存错误中的 `code` / `errors`（无需提供认证信息），并核对 `orca-plugin.json` 在文件夹根部、文件名没有 `.txt` 后缀。现版清单为 UTF-8 无 BOM、manifestVersion 2、pluginApi 1、由安装来源推导 publisher，路径均相对。
 
 ## 使用
 
